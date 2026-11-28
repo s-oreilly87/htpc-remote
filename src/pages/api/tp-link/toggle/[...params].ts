@@ -32,7 +32,7 @@ export default async function handleToggleSwitch(
     await device.setPowerState(powerState);
 
     if (CHRISTMAS_LIGHT_DEVICE?.id === deviceId) {
-      recordChristmasLightsManualOverride(powerState);
+      await recordChristmasLightsManualOverride(powerState);
     }
 
     res.status(200).json({ ok: true });
