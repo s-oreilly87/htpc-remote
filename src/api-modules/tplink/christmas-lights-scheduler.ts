@@ -26,6 +26,7 @@ let interval: ReturnType<typeof setInterval> | null = null;
 let startPromise: Promise<void> | null = null;
 let manualOverride: ManualOverride | null = null;
 let lastAppliedState: boolean | null = null;
+let reconciliationInProgress = false;
 let lastErrorAt = 0;
 
 async function persistManualOverride(override: ManualOverride): Promise<void> {
@@ -94,15 +95,21 @@ async function applyPowerState(powerState: boolean): Promise<void> {
 }
 
 async function reconcileSchedule(): Promise<void> {
-  const now = Date.now();
-  if (manualOverride && now >= manualOverride.expiresAt) {
-    manualOverride = null;
-    await clearPersistedOverride();
-  }
-  const desiredState = manualOverride?.powerState ??
-    getChristmasLightsScheduledState(new Date(now));
-  if (desiredState !== lastAppliedState) {
-    await applyPowerState(desiredState);
+  if (reconciliationInProgress) return;
+  reconciliationInProgress = true;
+  try {
+    const now = Date.now();
+    if (manualOverride && now >= manualOverride.expiresAt) {
+      manualOverride = null;
+      await clearPersistedOverride();
+    }
+    const desiredState = manualOverride?.powerState ??
+      getChristmasLightsScheduledState(new Date(now));
+    if (desiredState !== lastAppliedState) {
+      await applyPowerState(desiredState);
+    }
+  } finally {
+    reconciliationInProgress = false;
   }
 }
 
