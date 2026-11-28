@@ -4,7 +4,13 @@ import { join } from "node:path";
 
 import client from "@/api-modules/tplink/tplink-client";
 import { CHRISTMAS_LIGHT_DEVICE } from "@/constants/smartHome";
-import { getChristmasLightsScheduledState, getNextChristmasLightsTransition } from "@/utilities/christmasLightsSchedule";
+import {
+  DEFAULT_CHRISTMAS_LIGHTS_WINDOWS,
+  getChristmasLightsScheduledState,
+  getNextChristmasLightsTransition,
+  isValidChristmasLightsWindows,
+  type ChristmasLightsWindow,
+} from "@/utilities/christmasLightsSchedule";
 
 interface PowerDevice {
   setPowerState(powerState: boolean): Promise<unknown> | unknown;
@@ -21,19 +27,24 @@ const STATE_DIRECTORY = join(
   "htpc-remote",
 );
 const OVERRIDE_FILE = join(STATE_DIRECTORY, "christmas-lights-override.json");
+const SCHEDULE_FILE = join(STATE_DIRECTORY, "christmas-lights-schedule.json");
 
 let interval: ReturnType<typeof setInterval> | null = null;
 let startPromise: Promise<void> | null = null;
 let manualOverride: ManualOverride | null = null;
+let scheduleWindows: ChristmasLightsWindow[] = DEFAULT_CHRISTMAS_LIGHTS_WINDOWS.map(
+  (window) => ({ ...window }),
+);
+let scheduleLoadPromise: Promise<void> | null = null;
 let lastAppliedState: boolean | null = null;
 let reconciliationInProgress = false;
 let lastErrorAt = 0;
 
-async function persistManualOverride(override: ManualOverride): Promise<void> {
+async function persistJson(file: string, value: unknown): Promise<void> {
   await mkdir(STATE_DIRECTORY, { recursive: true });
-  const temporaryFile = `${OVERRIDE_FILE}.tmp`;
-  await writeFile(temporaryFile, JSON.stringify(override), "utf8");
-  await rename(temporaryFile, OVERRIDE_FILE);
+  const temporaryFile = `${file}.tmp`;
+  await writeFile(temporaryFile, JSON.stringify(value), "utf8");
+  await rename(temporaryFile, file);
 }
 
 async function clearPersistedOverride(): Promise<void> {
@@ -44,6 +55,49 @@ async function clearPersistedOverride(): Promise<void> {
       console.error("[Christmas lights] Could not clear saved manual override:", error);
     }
   }
+}
+
+async function ensureScheduleLoaded(): Promise<void> {
+  if (!scheduleLoadPromise) {
+    scheduleLoadPromise = (async () => {
+      try {
+        const parsed: unknown = JSON.parse(await readFile(SCHEDULE_FILE, "utf8"));
+        if (isValidChristmasLightsWindows(parsed)) {
+          scheduleWindows = parsed.map((window) => ({ ...window }));
+        }
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+          console.warn("[Christmas lights] Could not read saved schedule; using defaults:", error);
+        }
+      }
+    })();
+  }
+  await scheduleLoadPromise;
+}
+
+export async function getChristmasLightsSchedule(): Promise<ChristmasLightsWindow[]> {
+  await ensureScheduleLoaded();
+  return scheduleWindows.map((window) => ({ ...window }));
+}
+
+export async function updateChristmasLightsSchedule(
+  windows: unknown,
+): Promise<ChristmasLightsWindow[]> {
+  if (!isValidChristmasLightsWindows(windows)) {
+    throw new Error("Invalid schedule: provide two non-overlapping daily ON windows");
+  }
+
+  await ensureScheduleLoaded();
+  scheduleWindows = windows.map((window) => ({ ...window }));
+  await persistJson(SCHEDULE_FILE, scheduleWindows);
+
+  // A schedule edit takes effect immediately rather than leaving an old
+  // manual override in place until its former transition time.
+  manualOverride = null;
+  await clearPersistedOverride();
+  await reconcileSchedule();
+
+  return getChristmasLightsSchedule();
 }
 
 async function loadPersistedOverride(): Promise<void> {
@@ -98,13 +152,15 @@ async function reconcileSchedule(): Promise<void> {
   if (reconciliationInProgress) return;
   reconciliationInProgress = true;
   try {
+    await ensureScheduleLoaded();
     const now = Date.now();
     if (manualOverride && now >= manualOverride.expiresAt) {
       manualOverride = null;
       await clearPersistedOverride();
     }
-    const desiredState = manualOverride?.powerState ??
-      getChristmasLightsScheduledState(new Date(now));
+    const desiredState =
+      manualOverride?.powerState ??
+      getChristmasLightsScheduledState(new Date(now), scheduleWindows);
     if (desiredState !== lastAppliedState) {
       await applyPowerState(desiredState);
     }
@@ -114,7 +170,8 @@ async function reconcileSchedule(): Promise<void> {
 }
 
 export async function recordChristmasLightsManualOverride(powerState: boolean): Promise<void> {
-  const nextTransition = getNextChristmasLightsTransition(new Date());
+  await ensureScheduleLoaded();
+  const nextTransition = getNextChristmasLightsTransition(new Date(), scheduleWindows);
   manualOverride = {
     powerState,
     expiresAt: nextTransition.at.getTime(),
@@ -122,13 +179,14 @@ export async function recordChristmasLightsManualOverride(powerState: boolean): 
   // The API route has already sent the manual command to the plug.
   lastAppliedState = powerState;
   try {
-    await persistManualOverride(manualOverride);
+    await persistJson(OVERRIDE_FILE, manualOverride);
   } catch (error) {
     console.error("[Christmas lights] Could not persist manual override:", error);
   }
 }
 
 async function initializeScheduler(): Promise<void> {
+  await ensureScheduleLoaded();
   await loadPersistedOverride();
   await reconcileSchedule();
   interval = setInterval(() => {
