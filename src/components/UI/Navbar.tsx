@@ -4,8 +4,6 @@ import { RemoteType, REMOTE_ORDER, REMOTE_LABEL } from "@/constants/remotes";
 import { buttonPress } from "@/utilities/utils";
 
 import QRCode from "@/components/UI/QRCode";
-import SmartHomeModal from "@/components/RemotePanels/SmartHome/SmartHomeModal";
-import { HAS_TPLINK_DEVICES } from "@/constants/smartHome";
 
 interface Props {
   className?: string;
@@ -37,22 +35,11 @@ function Navbar({
     buttonPress(event.currentTarget, buttonPressTimerId, setButtonPressTimerId);
   };
   const [qrModalOpen, setQrModalOpen] = useState(false);
-  const [smartHomeModalOpen, setSmartHomeModalOpen] = useState(false);
 
   return (
     <>
       <QRCode isOpen={qrModalOpen} setIsOpen={setQrModalOpen} />
-      {HAS_TPLINK_DEVICES && (
-        <SmartHomeModal
-          isOpen={smartHomeModalOpen}
-          setIsOpen={setSmartHomeModalOpen}
-        />
-      )}
-      <nav
-        className={className}
-        aria-label="HTPC Remote app bar"
-        data-has-lights={HAS_TPLINK_DEVICES}
-      >
+      <nav className={className} aria-label="HTPC Remote app bar">
         <div className="remote-brand-row remote-chrome-width">
           <button
             type="button"
@@ -91,17 +78,6 @@ function Navbar({
                 </button>
               ))}
             </div>
-          )}
-          {HAS_TPLINK_DEVICES && (
-            <button
-              type="button"
-              className="ml-auto flex size-10 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-blue-400"
-              onClick={() => setSmartHomeModalOpen(true)}
-              aria-label="Lights"
-              title="Lights"
-            >
-              <Image src="/icons/lightbulb.png" alt="" width={32} height={32} />
-            </button>
           )}
         </div>
       </nav>

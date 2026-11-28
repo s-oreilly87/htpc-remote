@@ -363,7 +363,11 @@ export async function toggleTplinkSwitch(
 ): Promise<ApiResponse> {
   if (IS_DEMO) return (await getDemoBridge()).toggleTplinkSwitch(deviceId, on);
   try {
-    await fetch(`api/tp-link/toggle/${deviceId}/${on ? "on" : "off"}`);
+    const response = await fetch(`api/tp-link/toggle/${deviceId}/${on ? "on" : "off"}`);
+    const result = (await response.json().catch(() => null)) as ApiResponse | null;
+    if (!response.ok || result?.ok === false) {
+      return { ok: false, error: result?.error ?? response.statusText };
+    }
     return { ok: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Unknown error" };

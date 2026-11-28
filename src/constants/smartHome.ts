@@ -7,6 +7,7 @@ import type {
 
 const VALID_DEVICE_KINDS = new Set<SmartHomeDeviceKind>(["plug", "switch", "dimmer"]);
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+export const CHRISTMAS_LIGHT_LABEL = "Christmas Tree";
 
 const DEMO_TPLINK_DEVICES: SmartHomeDeviceConfig[] = [
   {
@@ -80,6 +81,10 @@ export const TPLINK_DEVICE_MAP = TPLINK_DEVICES.reduce<Record<string, SmartHomeD
 );
 
 export const HAS_TPLINK_DEVICES = TPLINK_DEVICES.length > 0;
+export const CHRISTMAS_LIGHT_DEVICE = TPLINK_DEVICES.find(
+  (device) => device.label === CHRISTMAS_LIGHT_LABEL && device.kind === "plug",
+);
+export const HAS_CHRISTMAS_LIGHT_DEVICE = Boolean(CHRISTMAS_LIGHT_DEVICE);
 export const BASEMENT_LIGHT = TPLINK_DEVICE_MAP.basement;
 
 export const PLUGS = TPLINK_DEVICES.filter(
