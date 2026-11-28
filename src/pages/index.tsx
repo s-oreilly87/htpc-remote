@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import RemotePanelSlideScroll from "@/components/RemotePanels/RemotePanelSlideScroll";
 import Navbar from "@/components/UI/Navbar";
 import SwipeDetector from "@/components/UI/SwipeDetector";
+import ChristmasLightsControl from "@/components/RemotePanels/SmartHome/ChristmasLightsControl";
 import { DenonProvider } from "@/context/denon";
 import { RokuProvider } from "@/context/roku";
 import { TplinkProvider } from "@/context/tplink";
@@ -105,6 +106,7 @@ const App = () => {
                     </aside>
                   )}
                 </div>
+                <ChristmasLightsControl />
               </div>
             </TplinkProvider>
           </RokuProvider>
