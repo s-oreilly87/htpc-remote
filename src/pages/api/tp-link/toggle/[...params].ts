@@ -1,7 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
 import client from "@/api-modules/tplink/tplink-client";
-import { TPLINK_DEVICE_MAP } from "@/constants/smartHome";
+import { CHRISTMAS_LIGHT_DEVICE, TPLINK_DEVICE_MAP } from "@/constants/smartHome";
+import { recordChristmasLightsManualOverride } from "@/api-modules/tplink/christmas-lights-scheduler";
 
 type ToggleResponse = { ok: boolean; error?: string };
 
@@ -23,11 +24,17 @@ export default async function handleToggleSwitch(
   }
 
   try {
-    const device = await client.getDevice({
+    const device = (await client.getDevice({
       host: deviceConfig.ip,
       childId: deviceConfig.childId,
-    }) as PowerDevice;
-    await device.setPowerState(onOff === "on");
+    })) as PowerDevice;
+    const powerState = onOff === "on";
+    await device.setPowerState(powerState);
+
+    if (CHRISTMAS_LIGHT_DEVICE?.id === deviceId) {
+      recordChristmasLightsManualOverride(powerState);
+    }
+
     res.status(200).json({ ok: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
