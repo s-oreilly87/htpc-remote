@@ -8,9 +8,11 @@ import ModalCloseButton from "@/components/UI/ModalCloseButton";
 import { toggleTplinkSwitch } from "@/utilities/http";
 import {
   CHRISTMAS_LIGHTS_TIME_ZONE,
-  CHRISTMAS_LIGHTS_WINDOWS,
+  DEFAULT_CHRISTMAS_LIGHTS_WINDOWS,
   formatChristmasLightsTime,
+  formatScheduleTime,
   getNextChristmasLightsTransition,
+  type ChristmasLightsWindow,
 } from "@/utilities/christmasLightsSchedule";
 import { MODAL_INSET } from "@/utilities/modalClasses";
 
@@ -19,20 +21,58 @@ interface ChristmasLightsModalProps {
   setIsOpen: (open: boolean) => void;
 }
 
+interface ScheduleApiResponse {
+  windows?: ChristmasLightsWindow[];
+  error?: string;
+}
+
+const WINDOW_LABELS = ["Morning", "Evening"];
+
 export default function ChristmasLightsModal({
   isOpen,
   setIsOpen,
 }: ChristmasLightsModalProps) {
   const [tplinkState, updateTplinkState, refreshSwitchInfo] = useTplinkContext();
   const [now, setNow] = useState<Date | null>(null);
+  const [scheduleWindows, setScheduleWindows] = useState<ChristmasLightsWindow[]>(
+    DEFAULT_CHRISTMAS_LIGHTS_WINDOWS.map((window) => ({ ...window })),
+  );
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const refreshTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const device = CHRISTMAS_LIGHT_DEVICE;
+
   useEffect(() => {
     if (!isOpen) return;
+
+    let active = true;
     setNow(new Date());
     void refreshSwitchInfo(device?.id ?? "");
+    setScheduleLoading(true);
+    setScheduleError(null);
+    void fetch("/api/christmas-lights/schedule")
+      .then(async (response) => {
+        const result = (await response.json()) as ScheduleApiResponse;
+        if (!response.ok || !result.windows) {
+          throw new Error(result.error ?? "Could not load the schedule");
+        }
+        if (active) setScheduleWindows(result.windows);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setScheduleError(
+            error instanceof Error ? error.message : "Could not load the schedule",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setScheduleLoading(false);
+      });
+
     refreshTimer.current = setInterval(() => setNow(new Date()), 30_000);
     return () => {
+      active = false;
       if (refreshTimer.current) clearInterval(refreshTimer.current);
       refreshTimer.current = null;
     };
@@ -59,7 +99,45 @@ export default function ChristmasLightsModal({
     }
   };
 
-  const nextTransition = now ? getNextChristmasLightsTransition(now) : null;
+  function updateScheduleTime(index: number, key: "on" | "off", value: string) {
+    if (!/^\\d{2}:\\d{2}$/.test(value)) return;
+    const [hour, minute] = value.split(":").map(Number);
+    if (hour > 23 || minute > 59) return;
+    const minutes = hour * 60 + minute;
+    setScheduleWindows((current) =>
+      current.map((window, windowIndex) =>
+        windowIndex === index ? { ...window, [key]: minutes } : window,
+      ),
+    );
+  }
+
+  async function saveSchedule() {
+    setScheduleSaving(true);
+    setScheduleError(null);
+    try {
+      const response = await fetch("/api/christmas-lights/schedule", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ windows: scheduleWindows }),
+      });
+      const result = (await response.json()) as ScheduleApiResponse;
+      if (!response.ok || !result.windows) {
+        throw new Error(result.error ?? "Could not save the schedule");
+      }
+      setScheduleWindows(result.windows);
+      setNow(new Date());
+    } catch (error) {
+      setScheduleError(
+        error instanceof Error ? error.message : "Could not save the schedule",
+      );
+    } finally {
+      setScheduleSaving(false);
+    }
+  }
+
+  const nextTransition = now
+    ? getNextChristmasLightsTransition(now, scheduleWindows)
+    : null;
 
   return (
     <Dialog open={isOpen} onClose={closeModal} className="relative z-[70]">
@@ -72,7 +150,7 @@ export default function ChristmasLightsModal({
           >
             <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-red-500 via-amber-300 to-green-500" />
             <div className="mt-1 flex justify-end">
-              <ModalCloseButton onClick={closeModal} />
+              <ModalCloseButton onClick={closeModal} className="!right-3 !top-3" />
             </div>
             <div className="flex flex-col items-center gap-5">
               <div className="text-center">
@@ -80,9 +158,6 @@ export default function ChristmasLightsModal({
                 <h2 className="mt-1 text-xl font-bold tracking-wide text-amber-200">
                   Christmas Lights
                 </h2>
-                <p className="mt-1 text-xs tracking-widest text-green-200/80">
-                  SEASONAL LIGHTING
-                </p>
               </div>
 
               {device && !tplinkState.loading ? (
@@ -106,17 +181,51 @@ export default function ChristmasLightsModal({
                     : "Checking the next scheduled transition…"}
                 </p>
                 <div className="mt-3 border-t border-green-200/20 pt-3">
-                  <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wider text-green-200">
+                  <p className="mb-3 text-center text-xs font-semibold uppercase tracking-wider text-green-200">
                     Daily schedule
                   </p>
-                  <div className="flex flex-col gap-2">
-                    {CHRISTMAS_LIGHTS_WINDOWS.map((window) => (
-                      <div key={window.on} className="flex items-center justify-between text-sm">
-                        <span className="font-semibold text-green-300">ON</span>
-                        <span className="text-slate-100">{window.on} – {window.off}</span>
+                  <div className="flex flex-col gap-3">
+                    {scheduleWindows.map((window, index) => (
+                      <div key={WINDOW_LABELS[index]} className="grid grid-cols-[1fr_auto_auto] items-center gap-2 text-sm">
+                        <span className="font-semibold text-green-300">
+                          {WINDOW_LABELS[index]}
+                        </span>
+                        <label className="flex flex-col gap-1 text-center text-[10px] font-semibold uppercase tracking-wide text-green-200/70">
+                          On
+                          <input
+                            type="time"
+                            value={formatScheduleTime(window.on)}
+                            disabled={scheduleLoading || scheduleSaving}
+                            onChange={(event) => updateScheduleTime(index, "on", event.target.value)}
+                            className="w-[6.5rem] rounded-md border border-green-200/25 bg-slate-950 px-2 py-1.5 text-sm text-slate-100 scheme-dark disabled:opacity-50"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-center text-[10px] font-semibold uppercase tracking-wide text-green-200/70">
+                          Off
+                          <input
+                            type="time"
+                            value={formatScheduleTime(window.off)}
+                            disabled={scheduleLoading || scheduleSaving}
+                            onChange={(event) => updateScheduleTime(index, "off", event.target.value)}
+                            className="w-[6.5rem] rounded-md border border-green-200/25 bg-slate-950 px-2 py-1.5 text-sm text-slate-100 scheme-dark disabled:opacity-50"
+                          />
+                        </label>
                       </div>
                     ))}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void saveSchedule()}
+                    disabled={scheduleLoading || scheduleSaving}
+                    className="mt-4 w-full rounded-lg border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-300/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {scheduleSaving ? "Saving…" : "Save schedule"}
+                  </button>
+                  {scheduleError && (
+                    <p role="alert" className="mt-2 text-center text-xs text-red-300">
+                      {scheduleError}
+                    </p>
+                  )}
                   <p className="mt-3 text-center text-[11px] text-green-100/60">
                     Eastern Time · {CHRISTMAS_LIGHTS_TIME_ZONE}
                   </p>
