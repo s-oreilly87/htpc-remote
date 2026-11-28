@@ -19,6 +19,10 @@ interface KasaDeviceClient {
   getInfo(): Promise<{ sysInfo: KasaDeviceSysInfo }>;
 }
 
+interface KasaChildDeviceClient {
+  getPowerState(): Promise<boolean>;
+}
+
 type DeviceInfoResponse =
   | { powerState: boolean; brightness?: number }
   | { error: string };
@@ -46,6 +50,21 @@ export default async function handleInfo(
     }
 
     try {
+      // KLAP child outlets should be queried directly. The parent getInfo()
+      // request uses a combined legacy command that times out on the EP40.
+      if (device.childId) {
+        const childDevice = (await client.getDevice({
+          host: device.ip,
+          childId: device.childId,
+        })) as KasaChildDeviceClient;
+
+        responseObject[device.id] = {
+          powerState: await childDevice.getPowerState(),
+        };
+        return;
+      }
+
+      // Preserve the existing parent-device path for non-child TP-Link devices.
       const clientDevice = (await client.getDevice(
         { host: device.ip },
         { timeout: 2000 },
