@@ -27,10 +27,6 @@ export default function ChristmasLightsModal({
   const [now, setNow] = useState<Date | null>(null);
   const refreshTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const device = CHRISTMAS_LIGHT_DEVICE;
-  const deviceState = device
-    ? tplinkState.devices[device.id] ?? { powerState: false }
-    : { powerState: false };
-
   useEffect(() => {
     if (!isOpen) return;
     setNow(new Date());
