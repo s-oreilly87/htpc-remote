@@ -18,13 +18,15 @@ export const CHRISTMAS_LIGHTS_WINDOWS = [
   { on: "5:00 PM", off: "10:30 PM" },
 ];
 
+const ZONED_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: CHRISTMAS_LIGHTS_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 function getZonedMinuteOfDay(date: Date): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: CHRISTMAS_LIGHTS_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
+  const parts = ZONED_TIME_FORMATTER.formatToParts(date);
   const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0);
   const minute = Number(parts.find((part) => part.type === "minute")?.value ?? 0);
   return hour * 60 + minute;
