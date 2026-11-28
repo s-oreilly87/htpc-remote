@@ -100,7 +100,9 @@ export default function ChristmasLightsModal({
   };
 
   function updateScheduleTime(index: number, key: "on" | "off", value: string) {
+    if (!/^\\d{2}:\\d{2}$/.test(value)) return;
     const [hour, minute] = value.split(":").map(Number);
+    if (hour > 23 || minute > 59) return;
     const minutes = hour * 60 + minute;
     setScheduleWindows((current) =>
       current.map((window, windowIndex) =>
