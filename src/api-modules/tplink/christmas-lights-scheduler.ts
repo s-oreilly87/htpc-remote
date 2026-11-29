@@ -13,7 +13,6 @@ import {
 } from "@/utilities/christmasLightsSchedule";
 
 interface PowerDevice {
-  getPowerState(): Promise<boolean>;
   setPowerState(powerState: boolean): Promise<unknown> | unknown;
 }
 
@@ -38,6 +37,7 @@ let scheduleWindows: ChristmasLightsWindow[] = DEFAULT_CHRISTMAS_LIGHTS_WINDOWS.
 );
 let scheduleLoadPromise: Promise<void> | null = null;
 let reconciliationInProgress = false;
+let lastAppliedState: boolean | null = null;
 let lastErrorAt = 0;
 
 async function persistJson(file: string, value: unknown): Promise<void> {
@@ -132,52 +132,25 @@ async function loadPersistedOverride(): Promise<void> {
 async function applyPowerState(powerState: boolean): Promise<void> {
   if (!CHRISTMAS_LIGHT_DEVICE) return;
 
-  const applyAndVerify = async () => {
-    const device = (await client.getDevice(
-      {
-        host: CHRISTMAS_LIGHT_DEVICE.ip,
-        childId: CHRISTMAS_LIGHT_DEVICE.childId,
-      },
-      { timeout: 5_000 },
-    )) as PowerDevice;
-
-    // Read the relay itself instead of trusting an in-memory cache. This also
-    // detects a missed command or a manual change made outside this app.
-    const currentState = await device.getPowerState();
-    if (currentState !== powerState) {
-      await device.setPowerState(powerState);
-    }
-
-    const confirmedState = await device.getPowerState();
-    if (confirmedState !== powerState) {
-      throw new Error(
-        `Relay verification failed: requested ${powerState ? "ON" : "OFF"}, read back ${confirmedState ? "ON" : "OFF"}`,
-      );
-    }
-  };
-
-  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([
-      applyAndVerify(),
-      new Promise<never>((_, reject) => {
-        timeout = setTimeout(
-          () => reject(new Error("Timed out applying Christmas lights state")),
-          12_000,
-        );
-      }),
-    ]);
+    const device = (await client.getDevice({
+      host: CHRISTMAS_LIGHT_DEVICE.ip,
+      childId: CHRISTMAS_LIGHT_DEVICE.childId,
+    })) as PowerDevice;
+    await device.setPowerState(powerState);
+    // Only remember a state after the command succeeds. Do not poll the EP40
+    // relay and re-issue commands on every timer tick: its reported state can
+    // lag or disagree with the command response and cause repeated writes.
+    lastAppliedState = powerState;
     lastErrorAt = 0;
     console.info(
-      `[Christmas lights] Verified relay state ${powerState ? "ON" : "OFF"}`,
+      `[Christmas lights] State set to ${powerState ? "ON" : "OFF"}`,
     );
   } catch (error) {
     if (Date.now() - lastErrorAt > 60_000) {
       console.error("[Christmas lights] Could not apply scheduled state:", error);
       lastErrorAt = Date.now();
     }
-  } finally {
-    if (timeout) clearTimeout(timeout);
   }
 }
 
@@ -194,9 +167,11 @@ async function reconcileSchedule(): Promise<void> {
     const desiredState =
       manualOverride?.powerState ??
       getChristmasLightsScheduledState(new Date(now), scheduleWindows);
-    // Check the physical relay on every tick. If a previous command was
-    // missed or the device changed independently, the scheduler retries.
-    await applyPowerState(desiredState);
+    // Commands are transition-driven, not periodic. This is deliberately
+    // cached so a 15-second scheduler tick cannot repeatedly actuate the plug.
+    if (desiredState !== lastAppliedState) {
+      await applyPowerState(desiredState);
+    }
   } finally {
     reconciliationInProgress = false;
   }
@@ -210,6 +185,7 @@ export async function recordChristmasLightsManualOverride(powerState: boolean): 
     expiresAt: nextTransition.at.getTime(),
   };
   // The API route has already sent the manual command to the plug.
+  lastAppliedState = powerState;
   try {
     await persistJson(OVERRIDE_FILE, manualOverride);
   } catch (error) {
@@ -229,8 +205,8 @@ export function startChristmasLightsScheduler(): void {
 
   console.info("[Christmas lights] Starting daily schedule (America/New_York)");
 
-  // Start the polling loop before the first network operation. A stalled
-  // initial device request must never prevent all future schedule checks.
+  // Install the polling loop before the first device operation, but only
+  // reconcile after persisted schedule/override state has been loaded.
   interval = setInterval(() => {
     void reconcileSchedule();
   }, INTERVAL_MS);
