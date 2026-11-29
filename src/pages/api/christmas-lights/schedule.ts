@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 
 import {
   getChristmasLightsSchedule,
+  startChristmasLightsScheduler,
   updateChristmasLightsSchedule,
 } from "@/api-modules/tplink/christmas-lights-scheduler";
 
@@ -13,6 +14,10 @@ export default async function handleChristmasLightsSchedule(
   req: NextApiRequest,
   res: NextApiResponse<ScheduleResponse>,
 ) {
+  // Also start lazily on the local schedule API. This covers standalone
+  // deployments where startup instrumentation may not have run as expected.
+  startChristmasLightsScheduler();
+
   if (req.method === "GET") {
     res.setHeader("Cache-Control", "no-store");
     res.status(200).json({ windows: await getChristmasLightsSchedule() });

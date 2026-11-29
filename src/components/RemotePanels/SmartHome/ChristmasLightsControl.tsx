@@ -16,7 +16,7 @@ export default function ChristmasLightsControl() {
         onClick={() => setIsOpen(true)}
         aria-label="Open Christmas Lights"
         title="Christmas Lights"
-        className="fixed bottom-5 left-1/2 z-[60] flex size-16 -translate-x-1/2 items-center justify-center rounded-full border-2 border-amber-300/80 bg-gradient-to-br from-red-700 to-green-800 text-amber-100 shadow-lg shadow-black/50 transition hover:scale-105 hover:border-amber-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-300"
+        className="fixed bottom-5 left-1/2 z-[60] flex size-14 -translate-x-1/2 items-center justify-center rounded-full border-2 border-amber-300/80 bg-gradient-to-br from-red-700 to-green-800 text-amber-100 shadow-lg shadow-black/50 transition hover:scale-105 hover:border-amber-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-300"
       >
         <FontAwesomeIcon icon={faTree} className="h-12 w-12" />
         <span className="absolute -right-1 -top-1 text-sm" aria-hidden="true">✨</span>
