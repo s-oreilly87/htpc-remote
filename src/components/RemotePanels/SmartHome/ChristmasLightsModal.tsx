@@ -26,7 +26,7 @@ interface ScheduleApiResponse {
   error?: string;
 }
 
-const WINDOW_LABELS = ["Morning", "Evening"];
+const WINDOW_LABELS = ["AM", "PM"];
 
 export default function ChristmasLightsModal({
   isOpen,
@@ -100,8 +100,10 @@ export default function ChristmasLightsModal({
   };
 
   function updateScheduleTime(index: number, key: "on" | "off", value: string) {
-    if (!/^\\d{2}:\\d{2}$/.test(value)) return;
-    const [hour, minute] = value.split(":").map(Number);
+    const match = /^(\d{2}):(\d{2})$/.exec(value);
+    if (!match) return;
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
     if (hour > 23 || minute > 59) return;
     const minutes = hour * 60 + minute;
     setScheduleWindows((current) =>
@@ -186,7 +188,7 @@ export default function ChristmasLightsModal({
                   </p>
                   <div className="flex flex-col gap-3">
                     {scheduleWindows.map((window, index) => (
-                      <div key={WINDOW_LABELS[index]} className="grid grid-cols-[1fr_auto_auto] items-center gap-2 text-sm">
+                      <div key={WINDOW_LABELS[index]} className="grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 text-sm">
                         <span className="font-semibold text-green-300">
                           {WINDOW_LABELS[index]}
                         </span>
@@ -197,7 +199,7 @@ export default function ChristmasLightsModal({
                             value={formatScheduleTime(window.on)}
                             disabled={scheduleLoading || scheduleSaving}
                             onChange={(event) => updateScheduleTime(index, "on", event.target.value)}
-                            className="w-[6.5rem] rounded-md border border-green-200/25 bg-slate-950 px-2 py-1.5 text-sm text-slate-100 scheme-dark disabled:opacity-50"
+                            className="w-full min-w-0 rounded-md border border-green-200/25 bg-slate-950 px-2 py-1.5 text-sm text-slate-100 scheme-dark disabled:opacity-50"
                           />
                         </label>
                         <label className="flex flex-col gap-1 text-center text-[10px] font-semibold uppercase tracking-wide text-green-200/70">
