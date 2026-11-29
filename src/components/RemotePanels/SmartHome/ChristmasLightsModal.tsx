@@ -5,7 +5,7 @@ import { CHRISTMAS_LIGHT_DEVICE } from "@/constants/smartHome";
 import LightswitchToggle from "@/components/RemotePanels/SmartHome/LightswitchToggle";
 import LoadingSpinner from "@/components/UI/LoadingSpinner";
 import ModalCloseButton from "@/components/UI/ModalCloseButton";
-import { toggleTplinkSwitch } from "@/utilities/http";
+import { fetchTplinkInfo, toggleTplinkSwitch } from "@/utilities/http";
 import {
   CHRISTMAS_LIGHTS_TIME_ZONE,
   DEFAULT_CHRISTMAS_LIGHTS_WINDOWS,
@@ -70,7 +70,16 @@ export default function ChristmasLightsModal({
         if (active) setScheduleLoading(false);
       });
 
-    refreshTimer.current = setInterval(() => setNow(new Date()), 30_000);
+    refreshTimer.current = setInterval(() => {
+      setNow(new Date());
+      if (device) {
+        void fetchTplinkInfo(device.id).then((result) => {
+          if (active && result.data) {
+            updateTplinkState({ [device.id]: result.data });
+          }
+        });
+      }
+    }, 15_000);
     return () => {
       active = false;
       if (refreshTimer.current) clearInterval(refreshTimer.current);
