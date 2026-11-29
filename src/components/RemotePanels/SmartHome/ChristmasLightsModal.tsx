@@ -85,7 +85,7 @@ export default function ChristmasLightsModal({
       if (refreshTimer.current) clearInterval(refreshTimer.current);
       refreshTimer.current = null;
     };
-  }, [device?.id, isOpen, refreshSwitchInfo]);
+  }, [device?.id, isOpen, refreshSwitchInfo, updateTplinkState]);
 
   function closeModal() {
     setIsOpen(false);
@@ -218,7 +218,7 @@ export default function ChristmasLightsModal({
                             value={formatScheduleTime(window.off)}
                             disabled={scheduleLoading || scheduleSaving}
                             onChange={(event) => updateScheduleTime(index, "off", event.target.value)}
-                            className="w-[6.5rem] rounded-md border border-green-200/25 bg-slate-950 px-2 py-1.5 text-sm text-slate-100 scheme-dark disabled:opacity-50"
+                            className="w-full min-w-0 rounded-md border border-green-200/25 bg-slate-950 px-2 py-1.5 text-sm text-slate-100 scheme-dark disabled:opacity-50"
                           />
                         </label>
                       </div>
