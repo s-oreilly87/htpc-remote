@@ -116,6 +116,11 @@ function AudioVideoPresets() {
 
     presetInProgress = true;
     try {
+      // Android browsers require the original tap gesture for app links.
+      if (preset.androidApp === "qobuz") {
+        openQobuzAndroidApp();
+      }
+
       if (preset.killApp) {
         const appToKill = getLaunchAppFromValue(preset.killApp);
         if (appToKill) {
@@ -127,9 +132,7 @@ function AudioVideoPresets() {
       // 1. Android app
       if (preset.androidApp === "plexamp") {
         openPlexampAndroidApp();
-      } else if (preset.androidApp === "qobuz") {
-        openQobuzAndroidApp();
-      } else if (preset.androidApp) {
+      } else if (preset.androidApp && preset.androidApp !== "qobuz") {
         console.error(`Android app "${preset.androidApp}" is not registered in HTPCPresets`);
       }
 

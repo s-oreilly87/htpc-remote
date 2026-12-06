@@ -1,2 +1,12 @@
 #!/usr/bin/env bash
-exec /usr/bin/snap run qobuz-linux "$@"
+set -euo pipefail
+
+# The desktop menu can start the Snap without going through this launcher.
+if pgrep -u "$UID" -f '^/snap/qobuz-linux/[^/]+/qobuz-linux([[:space:]]|$)' >/dev/null; then
+  exit 0
+fi
+
+# Share the lock across desktop and headless calls, including simultaneous launches.
+mkdir -p "$HOME/.cache"
+exec flock --nonblock --conflict-exit-code 0 --close "$HOME/.cache/htpc-qobuz-linux.lock" \
+  /usr/bin/snap run qobuz-linux "$@"

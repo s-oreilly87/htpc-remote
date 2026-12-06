@@ -184,7 +184,7 @@ sudo snap install qobuz-linux
 /usr/bin/snap run qobuz-linux
 ```
 
-Run the second command as your normal user in the HTPC desktop session to verify the app opens and sign in. The Qobuz button and presets use `htpc-launch qobuz`, and `htpc-listen qobuz` uses the same `qobuz-wine` launcher. The filename is kept for compatibility with installed scripts. The launcher runs the Snap directly.
+Run the second command as your normal user in the HTPC desktop session to verify the app opens and sign in. The Qobuz button and presets use `htpc-launch qobuz`, and `htpc-listen qobuz` uses the same `qobuz-wine` launcher. The filename is kept for compatibility with installed scripts. Repeated launches leave the running Qobuz session in place, including when it was opened from the desktop menu.
 
 For an existing setup, copy the updated launcher from the repository root to the script directory on the HTPC. Substitute your custom script directory if you used `--scripts` during installation.
 
