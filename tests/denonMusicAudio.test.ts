@@ -34,7 +34,7 @@ const denon = load("src/constants/denon.ts", {
   "@/constants/remotes": { DenonKeystroke: {}, RemoteType: { DENON: "denon" } },
 }) as typeof import("../src/constants/denon");
 
-function musicFixture(initialStatus: string, settings: Record<string, string> = {}) {
+function musicFixture(initialStatus: string, settings: Record<string, string> = {}, modeReplies: string[] = []) {
   const calls: string[] = [];
   let status = initialStatus;
   const utilities = load("src/utilities/denonAudio.ts", {
@@ -50,7 +50,7 @@ function musicFixture(initialStatus: string, settings: Record<string, string> = 
       },
       sendDenonQuery: async (name: string) => {
         calls.push(`${name}?`);
-        return { data: name === "MS" ? [status] : [`${name} ${settings[name] ?? "OFF"}`] };
+        return { data: name === "MS" ? [modeReplies.shift() ?? status] : [`${name} ${settings[name] ?? "OFF"}`] };
       },
     },
   }) as typeof import("../src/utilities/denonAudio");
@@ -81,7 +81,7 @@ test("Pure Direct and Atmos recall without Audyssey traffic", async () => {
   const fixture = musicFixture("MSPURE DIRECT");
   await fixture.applyDenonMusicAudioMode({ ...dolbyMode, key: "PURE", denonCmd: "MSQUICK1" });
   await fixture.applyDenonMusicAudioMode({ ...dolbyMode, key: "ATMOS", denonCmd: "MSQUICK4" });
-  assert.deepEqual(fixture.calls, ["MSQUICK1", "MSQUICK4"]);
+  assert.deepEqual(fixture.calls, ["MSQUICK1", "MS?", "MSQUICK4"]);
 });
 
 test("5.1 retries a recall stuck in Pure Direct, then uses confirmed Auto without forcing an upmixer", async () => {
@@ -132,4 +132,20 @@ test("Dolby upmix uses the explicit Denon Dolby Surround mode, not a Quick Selec
     "MSDOLBY DIGITAL",
   );
   assert.equal(AUDIO_MODES.DOLBY_UPMIX.linuxValue, "hdmi-stereo");
+});
+
+test("Pure Direct retries Quick Select once when surround persists after launch", async () => {
+  const mode = { ...dolbyMode, key: "PURE", denonCmd: "MSQUICK1" };
+  const fixture = musicFixture("MSPURE DIRECT", {}, ["MSMULTI CH IN", "MSMULTI CH IN"]);
+  assert.equal(await fixture.recallDenonAudioMode(mode), true);
+  fixture.calls.push("launch");
+  await fixture.finishDenonMusicAudioMode(mode);
+  assert.deepEqual(fixture.calls, ["MSQUICK1", "launch", "MS?", "MS?", "MSQUICK1", "MS?"]);
+});
+
+test("Pure Direct settling before the second read avoids a second recall", async () => {
+  const mode = { ...dolbyMode, key: "PURE", denonCmd: "MSQUICK1" };
+  const fixture = musicFixture("MSPURE DIRECT", {}, ["MSMULTI CH IN"]);
+  await fixture.applyDenonMusicAudioMode(mode);
+  assert.deepEqual(fixture.calls, ["MSQUICK1", "MS?", "MS?"]);
 });

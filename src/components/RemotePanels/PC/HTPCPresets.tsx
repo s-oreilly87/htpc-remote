@@ -195,7 +195,8 @@ function AudioVideoPresets() {
 
           if (preset.audioMode.denonCmd) {
             if (preset.applyAudysseyDefaults) {
-              if (await recallDenonAudioMode(preset.audioMode)) {
+              const recalled = await recallDenonAudioMode(preset.audioMode);
+              if (recalled || preset.audioMode.key === "PURE") {
                 recalledMusicMode = preset.audioMode;
               }
             } else {
