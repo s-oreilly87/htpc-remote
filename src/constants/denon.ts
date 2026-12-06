@@ -38,35 +38,18 @@ export const DENON_INPUTS: Record<string, DenonInput> = {
   },
 };
 
-export const DOLBY_MODES: string[] = [
-  "DOLBY_SURROUND",
-  "DOLBY_DIGITAL",
-  "DOLBY_ATMOS",
-  "DOLBY_D_+_+DOLBY_SURROUND",
-  "DOLBY_HD_+_DOLBY_SURROUND",
-];
-
-export const DTS_MODES: string[] = [
-  "DTS_NEURAL:X",
-  "DOLBY_DIGITAL_+_NEURAL:X",
-  "NEURAL:X",
-  "DOLBY_DIGITAL_+_+_NEURAL:X",
-  "DTS:X_MSTR",
-  "DTS-HD_MSTR",
-];
-
 export const DENON_SOUND_MODES: Record<string, DenonSoundMode> = {
   NONE: { label: "Select Sound Mode", value: "placeholder", selectSurround: [] },
   STEREO: { label: "Stereo", value: "MSSTEREO", selectSurround: ["STEREO"] },
   DOLBY: {
     label: "Dolby Surround",
-    value: "MSDOLBY DIGITAL_+_DOLBY_SURROUND",
-    selectSurround: DOLBY_MODES,
+    value: "MSDOLBY DIGITAL",
+    selectSurround: ["DOLBY_SURROUND"],
   },
   DTS: {
     label: "DTS Neural:X",
     value: "MSDTS SURROUND",
-    selectSurround: DTS_MODES,
+    selectSurround: ["DTS_NEURAL:X"],
   },
   MULTI: {
     label: "Multi-Ch Stereo",
@@ -76,7 +59,7 @@ export const DENON_SOUND_MODES: Record<string, DenonSoundMode> = {
   MULTI_CH_IN: {
     label: "Multi-Ch In (5.1)",
     value: "MSSTANDARD",
-    selectSurround: ["MULTI_CH_IN", "MULTI_IN_+_DOLBY_SURROUND"],
+    selectSurround: ["MULTI_CH_IN", "MULTI_CH_IN_7.1", "MULTI_IN", "M_CH_IN"],
   },
   ROCK_ARENA: {
     label: "Rock Arena",
@@ -95,11 +78,11 @@ export const DENON_SOUND_MODES: Record<string, DenonSoundMode> = {
     selectSurround: ["VIDEO_GAME"],
   },
   VIRTUAL: { label: "Virtual", value: "MSVIRTUAL", selectSurround: ["VIRTUAL"] },
-  DIRECT: { label: "Direct", value: "MSDIRECT", selectSurround: ["DIRECT"] },
+  DIRECT: { label: "Direct", value: "MSDIRECT", selectSurround: ["DIRECT", "MULTI_CH_DIRECT"] },
   PURE_DIRECT: {
     label: "Pure Direct",
     value: "MSPURE DIRECT",
-    selectSurround: ["PURE_DIRECT"],
+    selectSurround: ["PURE_DIRECT", "MULTI_CH_PURE_DIRECT", "MULTI_CH_PURE_D"],
   },
   MONO_MOVIE: {
     label: "Mono Movie",
@@ -107,6 +90,22 @@ export const DENON_SOUND_MODES: Record<string, DenonSoundMode> = {
     selectSurround: ["MONO_MOVIE"],
   },
 };
+
+export function denonSoundModeName(value: string): string {
+  return value.trim().toUpperCase().replace(/^MS/, "").replace(/[ _]+/g, " ").trim();
+}
+
+export function resolveDenonSoundMode(value?: string): DenonSoundMode {
+  const name = value ? denonSoundModeName(value) : "";
+  if (!name) return DENON_SOUND_MODES.NONE;
+  if (/\bNEURAL\s*[:-]?\s*X\b/.test(name)) return DENON_SOUND_MODES.DTS;
+  if (/\bDOLBY SURROUND\b|\+\s*(?:DS|DSUR)$/.test(name)) return DENON_SOUND_MODES.DOLBY;
+
+  const mode = Object.values(DENON_SOUND_MODES).find(({ selectSurround }) =>
+    selectSurround.some((status) => denonSoundModeName(status) === name),
+  );
+  return mode ?? { label: name, value: `status:${name}`, selectSurround: [] };
+}
 
 export const DENON_REMOTE_META = {
   type: RemoteType.DENON,

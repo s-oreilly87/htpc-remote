@@ -39,8 +39,8 @@ One button simultaneously switches the Roku to the right HDMI input, changes the
 
 - **Game (4K60 / 1440p120)** — Moonlight GameStream at the target resolution
 - **Watch Kodi / Plex** — 4K60 HDR, bitstream audio or Atmos
-- **Plexamp (Stereo / Dolby Upmix)** — music listening with the preferred audio chain
-- **Qobuz (Dolby Upmix)** — hi-res streaming
+- **Plexamp** — Stereo (Pure Direct), Stereo with sub, Dolby Upmix, or 5.1 Surround
+- **Qobuz** — Stereo (Pure Direct), Stereo with sub, or Dolby Upmix
 
 ### Phone keyboard input
 
@@ -160,7 +160,7 @@ Enable network control via Telnet in the receiver's network settings. The exact 
 > *Consult your receiver's manual for the specific setting. Most Denon and Marantz AVRs with network connectivity support Telnet control on port 23.*
 
 The app uses Denon Quick-presets (MSQUICK) for sound modes. Save them as follows:
-- **MSQUICK1** — Pure stereo
+- **MSQUICK1** — Stereo (Pure Direct)
 - **MSQUICK2** — Dolby Surround
 - **MSQUICK3** — Multi-ch In
 - **MSQUICK4** — Dolby Surround (Atmos/DTS-X)

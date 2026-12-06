@@ -27,7 +27,7 @@ import { openPlexampAndroidApp, openQobuzAndroidApp } from "@/utilities/utils";
 import type { AudioMode, DisplayMode, RokuChannel } from "@/types/remote";
 import type { LinuxAudioModeCommand, LinuxDisplayModeCommand } from "@/constants/htpcControls";
 import { BASEMENT_LIGHT } from "@/constants/smartHome";
-import { applyDenonMusicAudioMode } from "@/utilities/denonAudio";
+import { finishDenonMusicAudioMode, recallDenonAudioMode } from "@/utilities/denonAudio";
 
 const remote = RemoteType.PC;
 
@@ -167,8 +167,8 @@ function AudioVideoPresets() {
         await sleep(3000);
       }
 
-      // 5. Audio mode — attempt it before launching the app.
-      // A failed Linux transition must not prevent the selected app from launching.
+      // 5. Audio mode. Music apps need the selected HDMI profile before launch.
+      let recalledMusicMode: AudioMode | undefined;
       if (preset.audioMode) {
         const value = audioModeValue(preset.audioMode, isLinux);
         let audioModeReady = true;
@@ -177,6 +177,10 @@ function AudioVideoPresets() {
           const audioResult = await setLinuxAudioMode(value as LinuxAudioModeCommand);
           audioModeReady = audioResult.ok;
           if (!audioModeReady) {
+            if (preset.applyAudysseyDefaults) {
+              console.error("Music preset did not launch because the HDMI profile is unavailable:", audioResult.error);
+              return;
+            }
             console.error(
               "Preset audio mode failed; continuing with app launch.",
               audioResult.error,
@@ -191,7 +195,9 @@ function AudioVideoPresets() {
 
           if (preset.audioMode.denonCmd) {
             if (preset.applyAudysseyDefaults) {
-              await applyDenonMusicAudioMode(preset.audioMode);
+              if (await recallDenonAudioMode(preset.audioMode)) {
+                recalledMusicMode = preset.audioMode;
+              }
             } else {
               // Non-music presets retain their existing Quick Select behavior.
               await sendDenonCommand({ value: preset.audioMode.denonCmd });
@@ -203,6 +209,7 @@ function AudioVideoPresets() {
 
       // 6. Launch app on HTPC
       await maybeLaunchApp(preset, htpcEventGhostCommand);
+      if (recalledMusicMode) await finishDenonMusicAudioMode(recalledMusicMode);
 
       // 7. GameStream display mode on Windows (does not affect KWin)
       if (preset.displayModeGamestreamEventGhost) {
@@ -290,6 +297,7 @@ function AudioVideoPresets() {
         />
         <AudioAppPresetButton
           label="Qobuz"
+          includeSurround={false}
           onSelect={(mode) => handleAudioAppMode("qobuz", mode)}
         />
       </div>
@@ -315,7 +323,7 @@ function basementLightMode(): PresetEffects["lightMode"] {
 }
 
 const MUSIC_AUDIO_MODES = [
-  { mode: AUDIO_MODES.PURE, label: "Stereo" },
+  { mode: AUDIO_MODES.PURE, label: "Stereo (Pure Direct)" },
   { mode: AUDIO_MODES.STEREO, label: "Stereo with sub" },
   { mode: AUDIO_MODES.DOLBY_UPMIX, label: "Dolby Upmix" },
   { mode: AUDIO_MODES.SURROUND51, label: "5.1 Surround" },
@@ -323,10 +331,15 @@ const MUSIC_AUDIO_MODES = [
 
 interface AudioAppPresetButtonProps {
   label: string;
+  includeSurround?: boolean;
   onSelect: (mode: AudioMode) => Promise<void>;
 }
 
-function AudioAppPresetButton({ label, onSelect }: AudioAppPresetButtonProps) {
+function AudioAppPresetButton({ label, includeSurround = true, onSelect }: AudioAppPresetButtonProps) {
+  const modes = includeSurround
+    ? MUSIC_AUDIO_MODES
+    : MUSIC_AUDIO_MODES.filter(({ mode }) => mode !== AUDIO_MODES.SURROUND51);
+
   return (
     <Popover className="relative w-1/4">
       {({ close }) => (
@@ -340,7 +353,7 @@ function AudioAppPresetButton({ label, onSelect }: AudioAppPresetButtonProps) {
           </PopoverButton>
           <PopoverPanel className="absolute right-0 top-full z-50 mt-2 w-64 rounded-lg bg-gray-700 p-2 shadow-xl ring-1 ring-black/10">
             <div className="flex flex-col gap-1">
-              {MUSIC_AUDIO_MODES.map(({ mode, label: modeLabel }) => (
+              {modes.map(({ mode, label: modeLabel }) => (
                 <button
                   key={mode.key}
                   type="button"

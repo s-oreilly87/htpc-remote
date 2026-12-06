@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faCheck, faChevronDown } from "@fortawesome/free-solid-svg-icons";
-import { sendDenonCommand } from "@/utilities/http";
+import { selectDenonSoundMode } from "@/utilities/denonAudio";
+import type { DenonSoundMode } from "@/types/remote";
 import { DENON_SOUND_MODES } from "@/constants/denon";
 import LoadingSpinner from "@/components/UI/LoadingSpinner";
 
@@ -24,13 +25,10 @@ const SelectSoundMode = ({ cycleTimeout }) => {
     }
   }, [denonState.soundMode]);
 
-  const handleListBoxSelect = async (soundMode) => {
-    updateDenonState({ soundMode: soundMode });
-    const response = await sendDenonCommand({ value: soundMode.value });
-    if (response.error) {
-      return console.error(response.error);
-    }
-    invalidateDenonState();
+  const handleListBoxSelect = async (soundMode: DenonSoundMode) => {
+    const reportedMode = await selectDenonSoundMode(soundMode);
+    if (reportedMode) updateDenonState({ soundMode: reportedMode });
+    await invalidateDenonState();
   };
 
   return (
