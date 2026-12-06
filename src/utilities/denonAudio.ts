@@ -64,6 +64,16 @@ async function ensureAudysseySetting(name: string, value: string): Promise<boole
 }
 
 export async function finishDenonMusicAudioMode(mode: AudioMode): Promise<void> {
+  if (mode.key === "PURE") {
+    // The HDMI profile can be ready locally while the receiver is still settling.
+    const isPureDirect = async () => await queryDenonSoundMode() === DENON_SOUND_MODES.PURE_DIRECT;
+    if (await isPureDirect()) return;
+    await new Promise((resolve) => setTimeout(resolve, MODE_SETTLE_MS));
+    if (await isPureDirect()) return;
+    await recallDenonAudioMode(mode);
+    if (!await isPureDirect()) console.error("Denon did not confirm Pure Direct after Quick Select retry");
+    return;
+  }
   if (!AUDYSSEY_MUSIC_MODES.includes(mode.key)) return;
 
   let status = await readDenonMode();
@@ -98,5 +108,6 @@ export async function finishDenonMusicAudioMode(mode: AudioMode): Promise<void> 
 }
 
 export async function applyDenonMusicAudioMode(mode: AudioMode): Promise<void> {
-  if (await recallDenonAudioMode(mode)) await finishDenonMusicAudioMode(mode);
+  const recalled = await recallDenonAudioMode(mode);
+  if (recalled || mode.key === "PURE") await finishDenonMusicAudioMode(mode);
 }
