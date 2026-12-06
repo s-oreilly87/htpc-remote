@@ -125,6 +125,8 @@ export class DenonSimulator {
   // ── Shape: sendDenonCommand (command mutations) ───────────────────────────
 
   handleCommand(command: string): FetchResult<string[] | boolean> {
+    if (command === "arm-pcm-dolby" || command === "select-dolby") command = "MSDOLBY SURROUND";
+    if (command === "select-neural-x") command = "MSNEURAL-X";
     // Input switch — value matches a DENON_INPUTS entry
     const inputEntry = Object.values(DENON_INPUTS).find((i) => i.value === command);
     if (inputEntry) {

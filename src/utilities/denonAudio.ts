@@ -1,4 +1,4 @@
-import { DENON_SOUND_MODES, denonSoundModeName, resolveDenonSoundMode } from "@/constants/denon";
+import { DENON_SOUND_MODES, resolveDenonSoundMode } from "@/constants/denon";
 import type { AudioMode, DenonSoundMode } from "@/types/remote";
 import { sendDenonCommand, sendDenonQuery } from "@/utilities/http";
 
@@ -21,21 +21,17 @@ export async function queryDenonSoundMode(): Promise<DenonSoundMode | undefined>
 }
 
 export async function selectDenonSoundMode(mode: DenonSoundMode): Promise<DenonSoundMode | undefined> {
-  // Try the explicit strings only on a manual selection, then read back.
-  const direct = {
-    [DENON_SOUND_MODES.DOLBY.value]: "MSDOLBY SURROUND",
-    [DENON_SOUND_MODES.DTS.value]: "MSNEURAL-X",
+  const command = {
+    [DENON_SOUND_MODES.DOLBY.value]: "select-dolby",
+    [DENON_SOUND_MODES.DTS.value]: "select-neural-x",
   }[mode.value];
-  const response = await sendDenonCommand({ value: direct ?? mode.value });
+  const response = await sendDenonCommand({ value: command ?? mode.value });
   if (response.error) console.error("Denon sound mode selection failed:", response.error);
-
+  if (command && Array.isArray(response.data) && response.data.length) {
+    return resolveDenonSoundMode(response.data.at(-1));
+  }
   await new Promise((resolve) => setTimeout(resolve, MODE_SETTLE_MS));
-  const current = await queryDenonSoundMode();
-  if (!direct || current?.value === mode.value) return current;
-
-  await sendDenonCommand({ value: mode.value });
-  await new Promise((resolve) => setTimeout(resolve, MODE_SETTLE_MS));
-  return await queryDenonSoundMode() ?? current;
+  return queryDenonSoundMode();
 }
 
 export async function recallDenonAudioMode(mode: AudioMode): Promise<boolean> {
@@ -71,25 +67,22 @@ export async function finishDenonMusicAudioMode(mode: AudioMode): Promise<void> 
   if (!AUDYSSEY_MUSIC_MODES.includes(mode.key)) return;
 
   let status = await readDenonMode();
-  const isMultichannel = (value?: string) =>
-    !!value && /^(?:MULTI (?:CH )?IN|M CH IN)\b/.test(denonSoundModeName(value));
-
-  if (mode.key === "SURROUND51" && !isMultichannel(status)) {
-    // HDMI may still have been renegotiating at the first recall.
-    if (await recallDenonAudioMode(mode)) status = await readDenonMode();
+  if (mode.key === "SURROUND51") {
     if (isDirectMode(status)) {
-      await sendDenonCommand({ value: "MSAUTO" });
-      await new Promise((resolve) => setTimeout(resolve, MODE_SETTLE_MS));
-      status = await readDenonMode();
+      if (await recallDenonAudioMode(mode)) status = await readDenonMode();
+      if (isDirectMode(status)) {
+        await sendDenonCommand({ value: "MSAUTO" });
+        await new Promise((resolve) => setTimeout(resolve, MODE_SETTLE_MS));
+        status = await readDenonMode();
+      }
     }
-    if (!isMultichannel(status)) {
-      console.error("Denon did not confirm a multichannel input sound mode:", status);
-      return;
-    }
+    const armed = await sendDenonCommand({ value: "arm-pcm-dolby" });
+    if (armed.error) console.error("Could not arm Dolby Surround for PCM playback:", armed.error);
   }
 
   if (mode.key === "DOLBY_UPMIX" && resolveDenonSoundMode(status) !== DENON_SOUND_MODES.DOLBY) {
-    if (await recallDenonAudioMode(mode)) status = await readDenonMode();
+    await selectDenonSoundMode(DENON_SOUND_MODES.DOLBY);
+    status = await readDenonMode();
     if (resolveDenonSoundMode(status) !== DENON_SOUND_MODES.DOLBY) {
       console.error("Denon did not confirm Dolby Surround:", status);
       return;

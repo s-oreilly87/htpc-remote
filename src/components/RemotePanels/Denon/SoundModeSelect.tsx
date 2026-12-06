@@ -19,6 +19,9 @@ const SelectSoundMode = ({ cycleTimeout }) => {
     denonState.soundMode,
   );
 
+  const [selecting, setSelecting] = useState(false);
+  const [selectionError, setSelectionError] = useState("");
+
   useEffect(() => {
     if (denonState.soundMode) {
       setSelectedSoundMode(denonState.soundMode);
@@ -26,21 +29,31 @@ const SelectSoundMode = ({ cycleTimeout }) => {
   }, [denonState.soundMode]);
 
   const handleListBoxSelect = async (soundMode: DenonSoundMode) => {
-    const reportedMode = await selectDenonSoundMode(soundMode);
-    if (reportedMode) updateDenonState({ soundMode: reportedMode });
-    await invalidateDenonState();
+    setSelecting(true);
+    setSelectionError("");
+    try {
+      const reportedMode = await selectDenonSoundMode(soundMode);
+      if (reportedMode) updateDenonState({ soundMode: reportedMode });
+      if (reportedMode?.value !== soundMode.value) {
+        setSelectionError(`Requested ${soundMode.label}. Receiver reported ${reportedMode?.label ?? "no mode"}.`);
+      }
+      await invalidateDenonState();
+    } finally {
+      setSelecting(false);
+    }
   };
 
   return (
-    <div className="flex w-4/5 mx-auto">
+    <div className="flex flex-col w-4/5 mx-auto">
       <Listbox
         value={selectedSoundMode}
         by="value"
+        disabled={selecting}
         onChange={handleListBoxSelect}
       >
         <div className="relative w-full">
           <ListboxButton className="relative w-full h-10 cursor-default rounded-lg bg-slate-800 pt-1 pb-2 pl-3 pr-10 text-center shadow-md focus:outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-white/75 focus-visible:ring-offset-2 focus-visible:ring-offset-orange-300 sm:text-sm">
-            {!isLoading && (
+            {!isLoading && !selecting && (
               <span
                 className={`block truncate text-teal-400 text-xl ${
                   dot_matrix.className
@@ -49,7 +62,7 @@ const SelectSoundMode = ({ cycleTimeout }) => {
                 {selectedSoundMode.label}
               </span>
             )}
-            {isLoading && <LoadingSpinner color={"teal-500"} />}
+            {(isLoading || selecting) && <LoadingSpinner color={"teal-500"} />}
             <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
               <FontAwesomeIcon
                 icon={faChevronDown}
@@ -104,6 +117,7 @@ const SelectSoundMode = ({ cycleTimeout }) => {
             </ListboxOptions>
         </div>
       </Listbox>
+      {selectionError && <p role="status">{selectionError}</p>}
     </div>
   );
 };
