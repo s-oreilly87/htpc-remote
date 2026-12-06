@@ -18,6 +18,7 @@ function load(path: string, mocks: Record<string, unknown>) {
   const moduleRecord = { exports: {} };
   vm.runInNewContext(`(function(require,module,exports){${source}\n})`, {
     console,
+    process,
     setTimeout,
     clearTimeout,
     Buffer,
@@ -29,48 +30,84 @@ function load(path: string, mocks: Record<string, unknown>) {
   return moduleRecord.exports;
 }
 
-test("music audio mode restores Dynamic EQ, -5 dB reference offset, and Dynamic Volume Low after mode recall", async () => {
-  const commands: string[] = [];
-  const { applyDenonMusicAudioMode } = load("src/utilities/denonAudio.ts", {
+const denon = load("src/constants/denon.ts", {
+  "@/constants/remotes": { DenonKeystroke: {}, RemoteType: { DENON: "denon" } },
+}) as typeof import("../src/constants/denon");
+
+function musicFixture(initialStatus: string, settings: Record<string, string> = {}) {
+  const calls: string[] = [];
+  let status = initialStatus;
+  const utilities = load("src/utilities/denonAudio.ts", {
+    "@/constants/denon": denon,
     "@/utilities/http": {
       sendDenonCommand: async ({ value }: { value: string }) => {
-        commands.push(value);
+        calls.push(value);
+        const [name, setting] = value.split(" ");
+        if (name.startsWith("PS")) settings[name] = setting;
+        if (value === "MSAUTO") status = "MSMULTI CH IN";
+        if (value === "MSNEURAL-X") status = "MSM CH IN+NEURAL:X";
         return {};
       },
+      sendDenonQuery: async (name: string) => {
+        calls.push(`${name}?`);
+        return { data: name === "MS" ? [status] : [`${name} ${settings[name] ?? "OFF"}`] };
+      },
     },
-  }) as {
-    applyDenonMusicAudioMode(mode: { key: string; denonCmd: string }): Promise<void>;
-  };
+  }) as typeof import("../src/utilities/denonAudio");
+  return { ...utilities, calls };
+}
 
-  await applyDenonMusicAudioMode({
-    key: "DOLBY_UPMIX",
-    denonCmd: "MSDOLBY DIGITAL_+_DOLBY_SURROUND",
-  });
+const dolbyMode = { key: "DOLBY_UPMIX", label: "Dolby Upmix", egValue: "", denonCmd: "MSDOLBY DIGITAL" };
 
-  assert.deepEqual(commands, [
-    "MSDOLBY DIGITAL_+_DOLBY_SURROUND",
+test("music mode can launch after recall and only then read and adjust Audyssey", async () => {
+  const fixture = musicFixture("MSDOLBY SURROUND", { PSDYNVOL: "LIT" });
+  assert.equal(await fixture.recallDenonAudioMode(dolbyMode), true);
+  assert.deepEqual(fixture.calls, ["MSDOLBY DIGITAL"]);
+  fixture.calls.push("launch");
+  await fixture.finishDenonMusicAudioMode(dolbyMode);
+  assert.deepEqual(fixture.calls, [
+    "MSDOLBY DIGITAL", "launch", "MS?",
+    "PSDYNEQ?",
     "PSDYNEQ ON",
+    "PSDYNEQ?",
+    "PSREFLEV?",
     "PSREFLEV 5",
-    "PSDYNVOL LIT",
+    "PSREFLEV?",
+    "PSDYNVOL?",
   ]);
 });
 
-test("non-music Denon modes do not overwrite their saved Audyssey settings", async () => {
-  const commands: string[] = [];
-  const { applyDenonMusicAudioMode } = load("src/utilities/denonAudio.ts", {
-    "@/utilities/http": {
-      sendDenonCommand: async ({ value }: { value: string }) => {
-        commands.push(value);
-        return {};
-      },
-    },
-  }) as {
-    applyDenonMusicAudioMode(mode: { key: string; denonCmd: string }): Promise<void>;
-  };
+test("Pure Direct and Atmos recall without Audyssey traffic", async () => {
+  const fixture = musicFixture("MSPURE DIRECT");
+  await fixture.applyDenonMusicAudioMode({ ...dolbyMode, key: "PURE", denonCmd: "MSQUICK1" });
+  await fixture.applyDenonMusicAudioMode({ ...dolbyMode, key: "ATMOS", denonCmd: "MSQUICK4" });
+  assert.deepEqual(fixture.calls, ["MSQUICK1", "MSQUICK4"]);
+});
 
-  await applyDenonMusicAudioMode({ key: "ATMOS", denonCmd: "MSQUICK4" });
+test("5.1 retries a recall stuck in Pure Direct, then uses confirmed Auto without forcing an upmixer", async () => {
+  const fixture = musicFixture("MSPURE DIRECT", { PSDYNEQ: "ON", PSREFLEV: "5", PSDYNVOL: "LIT" });
+  await fixture.applyDenonMusicAudioMode({ ...dolbyMode, key: "SURROUND51", denonCmd: "MSQUICK3" });
+  assert.deepEqual(fixture.calls, [
+    "MSQUICK3", "MS?", "MSQUICK3", "MS?", "MSAUTO", "MS?",
+    "PSDYNEQ?", "PSREFLEV?", "PSDYNVOL?",
+  ]);
+});
 
-  assert.deepEqual(commands, ["MSQUICK4"]);
+test("HTTP and Telnet aliases choose the actual upmixer and keep native formats distinct", () => {
+  const { resolveDenonSoundMode: resolve, DENON_SOUND_MODES: modes } = denon;
+  assert.equal(resolve("MULTI_IN_+_DOLBY_SURROUND"), modes.DOLBY);
+  assert.equal(resolve("MSM CH IN+DS"), modes.DOLBY);
+  assert.equal(resolve("MULTI_IN_+_NEURAL:X"), modes.DTS);
+  assert.equal(resolve("MSM CH IN+NEURAL-X"), modes.DTS);
+  assert.equal(resolve("MSMULTI CH IN"), modes.MULTI_CH_IN);
+  assert.equal(resolve("MSDOLBY DIGITAL").label, "DOLBY DIGITAL");
+  assert.equal(resolve("MSDTS:X MSTR").label, "DTS:X MSTR");
+});
+
+test("manual Neural:X selection reads back the direct result without a redundant command", async () => {
+  const fixture = musicFixture("MSMULTI CH IN");
+  assert.equal(await fixture.selectDenonSoundMode(denon.DENON_SOUND_MODES.DTS), denon.DENON_SOUND_MODES.DTS);
+  assert.deepEqual(fixture.calls, ["MSNEURAL-X", "MS?"]);
 });
 
 test("Dolby upmix uses the explicit Denon Dolby Surround mode, not a Quick Select memory", () => {
@@ -85,18 +122,14 @@ test("Dolby upmix uses the explicit Denon Dolby Surround mode, not a Quick Selec
     "@/constants/remotes": { RemoteType: { PC: "pc" } },
     "@/constants/encoding": { URL_ENCODED_SYMBOLS: {} },
     "@/constants/roku": { ROKU_APPS: { HDMI: { HDMI4: { id: "hdmi4" } } } },
-    "@/constants/denon": {
-      DENON_SOUND_MODES: {
-        DOLBY: { value: "MSDOLBY DIGITAL_+_DOLBY_SURROUND" },
-      },
-    },
+    "@/constants/denon": denon,
   }) as {
     AUDIO_MODES: Record<string, { denonCmd?: string; linuxValue?: string }>;
   };
 
   assert.equal(
     AUDIO_MODES.DOLBY_UPMIX.denonCmd,
-    "MSDOLBY DIGITAL_+_DOLBY_SURROUND",
+    "MSDOLBY DIGITAL",
   );
   assert.equal(AUDIO_MODES.DOLBY_UPMIX.linuxValue, "hdmi-stereo");
 });

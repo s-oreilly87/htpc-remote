@@ -1,5 +1,5 @@
-import { DENON_INPUTS, DENON_SOUND_MODES } from "@/constants/denon";
-import type { DenonSoundMode, DenonState } from "@/types/remote";
+import { DENON_INPUTS, resolveDenonSoundMode } from "@/constants/denon";
+import type { DenonState } from "@/types/remote";
 import { fetchMainZoneData, sendDenonQuery } from "@/utilities/http";
 
 export const DENON_QUERY_KEY = ["denon-state"] as const;
@@ -98,8 +98,6 @@ export async function fetchDenonState(
   let input = null;
   let powerOn = false;
   let muteOn = false;
-  let soundMode: DenonSoundMode = DENON_SOUND_MODES.NONE;
-
   {
     const data = mainZoneResponse.data;
 
@@ -109,27 +107,11 @@ export async function fetchDenonState(
       ) ?? null;
     if (!input) console.info(`Unknown Input: ${data.inputFuncSelect}`);
 
-    soundMode =
-      Object.values(DENON_SOUND_MODES).find((mode) =>
-        mode.selectSurround.includes(data.selectSurround as string),
-      ) ?? DENON_SOUND_MODES.NONE;
-
-    if (soundMode === DENON_SOUND_MODES.NONE) {
-      if (
-        typeof data.selectSurround === "string" &&
-        data.selectSurround.includes("DOLBY_SURROUND")
-      ) {
-        console.info("Mapped to DOLBY_DIGITAL");
-        soundMode = DENON_SOUND_MODES.DOLBY;
-      } else {
-        console.info(`Unknown selectSurround: ${data.selectSurround}`);
-      }
-    }
-
     powerOn = data.zonePower === "ON";
     muteOn = data.mute === "ON";
   }
 
+  const soundMode = resolveDenonSoundMode(mainZoneResponse.data.selectSurround);
   return { ...previous, powerOn, muteOn, input, soundMode };
 }
 

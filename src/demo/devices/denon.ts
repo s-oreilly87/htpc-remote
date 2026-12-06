@@ -99,6 +99,8 @@ export class DenonSimulator {
     const { MV, PSDYNVOL, psDynEqOn, PSREFLEV, psDilOn, PSDIL } = this.state;
 
     switch (query) {
+      case "MS":
+        return { data: [`MS${this.state.soundMode?.selectSurround[0]?.replaceAll("_", " ") ?? "STEREO"}`] };
       case "MV": {
         const mvStr = MV !== undefined ? encodeMV(MV) : "50";
         return { data: [`MV${mvStr}`, "MVMAX980"] };
@@ -144,14 +146,20 @@ export class DenonSimulator {
         this.onMutate(command, `Sound → ${modeEntry.label}`);
         return { data: [modeEntry.value] };
       }
-      // Direct mode value (e.g. from SoundModeSelect dropdown) — exact match.
-      const modeEntry = Object.values(DENON_SOUND_MODES).find(
+      const mappedMode = {
+        MSQUICK1: DENON_SOUND_MODES.PURE_DIRECT,
+        MSQUICK2: DENON_SOUND_MODES.STEREO,
+        MSQUICK3: DENON_SOUND_MODES.MULTI_CH_IN,
+        "MSDOLBY SURROUND": DENON_SOUND_MODES.DOLBY,
+        "MSNEURAL-X": DENON_SOUND_MODES.DTS,
+      }[command];
+      const modeEntry = mappedMode ?? Object.values(DENON_SOUND_MODES).find(
         (m) => m.value === command,
       );
       if (modeEntry) {
         this.state = { ...this.state, soundMode: modeEntry };
         this.onMutate(command, `Sound → ${modeEntry.label}`);
-        return { data: [modeEntry.value] };
+        return { data: [`MS${modeEntry.selectSurround[0].replaceAll("_", " ")}`] };
       }
     }
 

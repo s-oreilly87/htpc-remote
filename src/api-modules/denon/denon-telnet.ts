@@ -101,6 +101,7 @@ export class DenonTelnet {
     if (prefix === "MU") return /^MU(ON|OFF)$/.test(line);
     if (prefix === "MV") return /^MV\d+$/.test(line); // MVMAX is unsolicited metadata.
     if (!command.includes("?")) {
+      if (/^PS(?:DYNEQ|REFLEV|DYNVOL) /.test(command)) return line === command;
       const zonePower = /^(Z[2-3]|ZM)(ON|OFF)$/.exec(command);
       if (zonePower || /^(MU(ON|OFF)|MV\d+)$/.test(command))
         return line === command;
@@ -150,11 +151,11 @@ export class DenonTelnet {
     this.active = item;
     this.lines = [];
     this.fragment = "";
-    // The first cycle press only opens the AVR display and may send no reply.
-    // Complete these commands quietly so a rapid second press is still dispatched.
-    const optionalResponse = ["MSMOVIE", "MSMUSIC", "MSGAME"].includes(
-      item.cmd,
-    );
+    // These setters can be silent. A later query confirms the AVR state.
+    const optionalResponse =
+      /^(?:PS(?:DYNEQ|REFLEV|DYNVOL) |MSQUICK[1-4]$)/.test(item.cmd) ||
+      ["MSMOVIE", "MSMUSIC", "MSGAME", "MSDOLBY DIGITAL", "MSDTS SURROUND",
+        "MSDOLBY SURROUND", "MSNEURAL-X", "MSAUTO"].includes(item.cmd);
     this.deadline = setTimeout(
       () => {
         if (optionalResponse) return this.finish();
@@ -164,7 +165,8 @@ export class DenonTelnet {
             `Denon: no response to "${item.cmd}"`,
           );
       },
-      optionalResponse ? 350 : (this.options.responseTimeoutMs ?? 3000),
+      optionalResponse ? (item.cmd.endsWith("?") ? 1000 : 350)
+        : (this.options.responseTimeoutMs ?? 3000),
     );
     try {
       this.transport!.write(item.cmd + "\r");

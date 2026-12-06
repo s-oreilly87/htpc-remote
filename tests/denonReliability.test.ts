@@ -195,7 +195,7 @@ function stateQueries(
   return load("src/lib/denon-query.ts", {
     "@/constants/denon": {
       DENON_INPUTS: {},
-      DENON_SOUND_MODES: { NONE: { selectSurround: [] } },
+      resolveDenonSoundMode: () => ({ selectSurround: [] }),
     },
     "@/utilities/http": { fetchMainZoneData: http, sendDenonQuery: telnet },
   }) as {
@@ -385,6 +385,27 @@ test("silent first cycle press completes without dropping a queued rapid second 
   }
 });
 
+test("silent Audyssey setters ignore unrelated PS events and keep later queries on the same connection", async () => {
+  const sockets = new Set<Socket>();
+  const writes: number[] = [];
+  const avr = await fixture((value, socket) => {
+    sockets.add(socket);
+    writes.push(Date.now());
+    if (value === "PSREFLEV 5") socket.write("PSDYNVOL LIT\r");
+    if (value === "PSREFLEV ?") socket.write("PSREFLEV 5\r");
+  });
+  try {
+    const setter = command(avr.client, "PSREFLEV 5");
+    const query = command(avr.client, "PSREFLEV ?");
+    assert.deepEqual(await setter, []);
+    assert.deepEqual(await query, ["PSREFLEV 5"]);
+    assert.equal(sockets.size, 1);
+    assert.ok(writes[1] - writes[0] >= 50);
+  } finally {
+    await avr.close();
+  }
+});
+
 test("a cancelled pre-power HTTP poll cannot overwrite the confirmed command state", async () => {
   const client = new QueryClient();
   const previous = { powerOn: true, MV: 44 };
@@ -422,11 +443,7 @@ test("empty command and follow-up sound-mode responses leave state unchanged wit
         jsxs: (_type: unknown, props: unknown) => ({ props }),
       },
       "@/constants/remotes": { RemoteType: { DENON: "denon" } },
-      "@/constants/denon": {
-        DENON_SOUND_MODES: {},
-        DOLBY_MODES: [],
-        DTS_MODES: [],
-      },
+      "@/utilities/denonAudio": { queryDenonSoundMode: async () => undefined },
       "@/components/UI/KeypressButton": { default: "button" },
       "@/context/denon": {
         useDenonContext: () => ({
