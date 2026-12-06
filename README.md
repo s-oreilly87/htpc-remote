@@ -42,6 +42,8 @@ One button simultaneously switches the Roku to the right HDMI input, changes the
 - **Plexamp** — Stereo (Pure Direct), Stereo with sub, Dolby Upmix, or 5.1 Surround
 - **Qobuz** — Stereo (Pure Direct), Stereo with sub, or Dolby Upmix
 
+The Plexamp 5.1 preset recalls Quick Select 3. For the next two minutes the server watches the HTPC input for multichannel PCM and uses the Music button sequence to select Dolby Surround. The Denon remote also uses this sequence for manual Dolby Surround and Neural:X selection. Each press is followed by a receiver mode check.
+
 ### Phone keyboard input
 
 The HTPC and Roku remotes include an on-screen keyboard that types directly into the focused device. As well as typing to the HTPC, this is particularly useful on Roku for entering streaming service credentials, search queries, or any text field without hunting through an on-screen keyboard with a D-pad. Characters are sent keystroke-by-keystroke via the appropriate backend (Roku ECP, robotjs, or ydotool), so the input lands exactly where focus is — no extra steps.
