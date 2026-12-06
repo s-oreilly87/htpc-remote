@@ -98,8 +98,8 @@ Scripts are split into two groups:
 | `denon-remap-init` | PipeWire 5.1 remap sink setup |
 | `plexamp` | Native Plexamp AppImage launcher |
 | `plexamp-wine` | Plexamp (Windows) via Wine |
-| `qobuz-wine` | Qobuz (Windows) via Wine |
-| `qobuzapp-wine-url` | URL handler for Qobuz deep links via Wine |
+| `qobuz-wine` | Qobuz via the `qobuz-linux` Snap (existing launcher filename) |
+| `qobuzapp-wine-url` | Legacy Wine handler for `qobuzapp:` links |
 
 **`scripts/wayland/`** — KDE Wayland only:
 
@@ -111,7 +111,7 @@ Scripts are split into two groups:
 Review each script for machine-specific values before using:
 - `htpc-audio`: ALSA card ID (`CARD=alsa_card.pci-...`) — find yours with `pactl list cards short`
 - `htpc-listen`: sink names and card ID
-- `plexamp-wine` / `qobuz-wine`: Wine prefix paths (see [App launchers](#app-launchers) below)
+- `plexamp-wine`: Wine prefix path (see [App launchers](#app-launchers) below)
 
 The install scripts copy all relevant scripts to `~/bin/` and chmod them automatically.
 
@@ -169,12 +169,30 @@ sudo apt install pipewire pipewire-pulse pipewire-audio-client-libraries alsa-ut
 
 ## App launchers
 
-Plexamp and Qobuz run via Wine. Wine prefixes must be configured before the launch scripts will work:
+### Plexamp
 
-- `plexamp-wine`: defaults to `~/.wine-plexamp-4.50-test` and launches the current Windows/Tauri build from `drive_c/users/<Wine user>/AppData/Local/Plexamp/Plexamp.exe`. Set `WINEPREFIX` to override the prefix.
-- `qobuz-wine`: uses `~/.wine-qobuz` — install Qobuz for Windows into this prefix
+`plexamp-wine` defaults to `~/.wine-plexamp-4.50-test` and launches the current Windows/Tauri build from `drive_c/users/<Wine user>/AppData/Local/Plexamp/Plexamp.exe`. Set `WINEPREFIX` to override the prefix.
 
 A native Plexamp AppImage launcher (`plexamp`) is also included if you prefer the native build, but the Wine version is what `htpc-launch` and `htpc-listen` use.
+
+### Qobuz
+
+Install the [Qobuz for Linux Snap](https://snapcraft.io/qobuz-linux) on the HTPC. On KDE Neon, install `snapd` with `sudo apt install snapd` if `snap` is unavailable.
+
+```bash
+sudo snap install qobuz-linux
+/usr/bin/snap run qobuz-linux
+```
+
+Run the second command as your normal user in the HTPC desktop session to verify the app opens and sign in. The Qobuz button and presets use `htpc-launch qobuz`, and `htpc-listen qobuz` uses the same `qobuz-wine` launcher. The filename is kept for compatibility with installed scripts. Repeated launches leave the running Qobuz session in place, including when it was opened from the desktop menu.
+
+For an existing setup, copy the updated launcher from the repository root to the script directory on the HTPC. Substitute your custom script directory if you used `--scripts` during installation.
+
+```bash
+install -m 755 linux/scripts/shared/qobuz-wine "$HOME/bin/qobuz-wine"
+```
+
+The separate `qobuzapp-wine-url` helper is for legacy `qobuzapp:` links and still requires the Windows client in `~/.wine-qobuz` if you use it.
 
 ---
 
@@ -260,8 +278,8 @@ linux/
       denon-remap-init          # PipeWire 5.1 remap sink setup
       plexamp                   # Native Plexamp AppImage launcher
       plexamp-wine              # Plexamp (Windows) via Wine
-      qobuz-wine                # Qobuz (Windows) via Wine
-      qobuzapp-wine-url         # URL handler for Qobuz deep links via Wine
+      qobuz-wine                # qobuz-linux Snap launcher (existing filename)
+      qobuzapp-wine-url         # Legacy Wine handler for qobuzapp: links
     wayland/                    # KDE Wayland-specific scripts
       htpc-res                  # Display mode switching (kscreen-doctor)
       kwin-close-window.sh      # KWin close-window via qdbus

@@ -36,6 +36,11 @@ const RemoteButton: React.FC<RemoteButtonProps> = ({ remote, children, ...props 
       } else {
         const launchAppName = getLaunchAppFromValue(event.currentTarget.value);
 
+        // Open the Android app while the tap gesture is still active.
+        if (launchAppName === LinuxLaunchAppCommand.Qobuz) {
+            openQobuzAndroidApp();
+        }
+
         if (isLinux && launchAppName) {
             if (launchAppName === LinuxLaunchAppCommand.Kodi) {
                 await killLinuxApp(LinuxLaunchAppCommand.Plexamp)
@@ -53,7 +58,6 @@ const RemoteButton: React.FC<RemoteButtonProps> = ({ remote, children, ...props 
             if (launchAppName === LinuxLaunchAppCommand.Qobuz) {
                 await killLinuxApp(LinuxLaunchAppCommand.Kodi)
                 await sleep(2000)
-                openQobuzAndroidApp();
             }
 
             await launchLinuxApp(launchAppName);

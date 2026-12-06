@@ -6,8 +6,10 @@ export function openPlexampAndroidApp() {
 }
 
 export function openQobuzAndroidApp() {
+  if (!/Android/i.test(navigator.userAgent)) return;
+
   window.location.href =
-      "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.qobuz.music;end;";
+    "intent://open.qobuz.com/library#Intent;scheme=https;package=com.qobuz.music;S.browser_fallback_url=https%3A%2F%2Fplay.qobuz.com%2F;end;";
 }
 
 export function useHasChanged<T>(val: T) {
