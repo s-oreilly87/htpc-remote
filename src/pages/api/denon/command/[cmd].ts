@@ -2,6 +2,8 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { promisify } from "util";
 
 import denon from "@/api-modules/denon/denon-telnet";
+import { DenonUpmixer } from "@/api-modules/denon/upmixer";
+import { DENON_SOUND_MODES } from "@/constants/denon";
 import { KEYSTROKE } from "@/constants/remotes";
 
 const getZonePowerState = promisify(denon.getZonePowerState).bind(denon);
@@ -9,6 +11,11 @@ const setZonePowerState = promisify(denon.setZonePowerState).bind(denon);
 const getMuteState = promisify(denon.getMuteState).bind(denon);
 const setMuteState = promisify(denon.setMuteState).bind(denon);
 const cmd = promisify(denon.cmd).bind(denon);
+
+declare global {
+  var _denonUpmixer: DenonUpmixer | undefined;
+}
+const upmixer = global._denonUpmixer ??= new DenonUpmixer(cmd);
 
 export default async function handleCommand(
   req: NextApiRequest,
@@ -19,7 +26,22 @@ export default async function handleCommand(
     cmdParam = cmdParam[0];
   }
 
+  if (/^(MS|SI|PW|ZM)/.test(cmdParam) || cmdParam === KEYSTROKE.DENON.POWER) upmixer.cancel();
   switch (cmdParam) {
+    case "arm-pcm-dolby":
+      upmixer.armForPcm();
+      res.status(200).json({ data: [] });
+      break;
+    case "select-dolby":
+    case "select-neural-x":
+      try {
+        const target = cmdParam === "select-dolby" ? DENON_SOUND_MODES.DOLBY : DENON_SOUND_MODES.DTS;
+        const status = await upmixer.select(target);
+        res.status(200).json({ data: status ? [status] : [] });
+      } catch (error) {
+        res.status(502).json({ error: String(error) });
+      }
+      break;
     case KEYSTROKE.DENON.POWER: {
       try {
         const isOn = await getZonePowerState("ZM");

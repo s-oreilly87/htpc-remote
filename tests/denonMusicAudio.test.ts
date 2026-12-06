@@ -45,7 +45,7 @@ function musicFixture(initialStatus: string, settings: Record<string, string> = 
         const [name, setting] = value.split(" ");
         if (name.startsWith("PS")) settings[name] = setting;
         if (value === "MSAUTO") status = "MSMULTI CH IN";
-        if (value === "MSNEURAL-X") status = "MSM CH IN+NEURAL:X";
+        if (value === "select-neural-x") return { data: ["MSM CH IN+NEURAL:X"] };
         return {};
       },
       sendDenonQuery: async (name: string) => {
@@ -84,11 +84,11 @@ test("Pure Direct and Atmos recall without Audyssey traffic", async () => {
   assert.deepEqual(fixture.calls, ["MSQUICK1", "MS?", "MSQUICK4"]);
 });
 
-test("5.1 retries a recall stuck in Pure Direct, then uses confirmed Auto without forcing an upmixer", async () => {
+test("5.1 retries a recall stuck in Pure Direct, then arms the PCM upmixer after Auto", async () => {
   const fixture = musicFixture("MSPURE DIRECT", { PSDYNEQ: "ON", PSREFLEV: "5", PSDYNVOL: "LIT" });
   await fixture.applyDenonMusicAudioMode({ ...dolbyMode, key: "SURROUND51", denonCmd: "MSQUICK3" });
   assert.deepEqual(fixture.calls, [
-    "MSQUICK3", "MS?", "MSQUICK3", "MS?", "MSAUTO", "MS?",
+    "MSQUICK3", "MS?", "MSQUICK3", "MS?", "MSAUTO", "MS?", "arm-pcm-dolby",
     "PSDYNEQ?", "PSREFLEV?", "PSDYNVOL?",
   ]);
 });
@@ -107,7 +107,7 @@ test("HTTP and Telnet aliases choose the actual upmixer and keep native formats 
 test("manual Neural:X selection reads back the direct result without a redundant command", async () => {
   const fixture = musicFixture("MSMULTI CH IN");
   assert.equal(await fixture.selectDenonSoundMode(denon.DENON_SOUND_MODES.DTS), denon.DENON_SOUND_MODES.DTS);
-  assert.deepEqual(fixture.calls, ["MSNEURAL-X", "MS?"]);
+  assert.deepEqual(fixture.calls, ["select-neural-x"]);
 });
 
 test("Dolby upmix uses the explicit Denon Dolby Surround mode, not a Quick Select memory", () => {
@@ -132,6 +132,37 @@ test("Dolby upmix uses the explicit Denon Dolby Surround mode, not a Quick Selec
     "MSDOLBY DIGITAL",
   );
   assert.equal(AUDIO_MODES.DOLBY_UPMIX.linuxValue, "hdmi-stereo");
+});
+
+const { DenonUpmixer } = load("src/api-modules/denon/upmixer.ts", {
+  "@/constants/denon": denon,
+}) as typeof import("../src/api-modules/denon/upmixer");
+
+test("the 5.1 preset waits through idle Dolby and cycles once PCM appears", async () => {
+  const statuses = ["MSDOLBY SURROUND", "MSMULTI CH IN", "MSMULTI CH IN", "MSM CH IN+DSUR"];
+  const calls: string[] = [];
+  const controller = new DenonUpmixer(async cmd => {
+    calls.push(cmd);
+    if (cmd === "SI?") return ["SIGAME"];
+    return cmd === "MS?" ? [statuses.shift()!] : [];
+  }, async () => {});
+  controller.armForPcm();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(statuses.length, 0);
+  assert.equal(calls.filter(c => c === "MSMUSIC").length, 2);
+});
+
+test("manual selection stops on a full cycle or cancellation", async () => {
+  const statuses = ["MSSTEREO", "MSSTEREO", "MSMULTI CH IN", "MSSTEREO"];
+  const controller = new DenonUpmixer(async cmd => cmd === "MS?" ? [statuses.shift()!] : [], async () => {});
+  await assert.rejects(controller.select(denon.DENON_SOUND_MODES.DTS), /Last receiver mode: MSSTEREO/);
+  let presses = 0;
+  const cancelled = new DenonUpmixer(async cmd => {
+    if (cmd === "MSMUSIC") presses++;
+    return ["MSSTEREO"];
+  }, async () => cancelled.cancel());
+  await cancelled.select(denon.DENON_SOUND_MODES.DTS);
+  assert.equal(presses, 1);
 });
 
 test("Pure Direct retries Quick Select once when surround persists after launch", async () => {
