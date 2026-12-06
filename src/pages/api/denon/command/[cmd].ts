@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { promisify } from "util";
 
 import denon from "@/api-modules/denon/denon-telnet";
-import { DenonUpmixer } from "@/api-modules/denon/upmixer";
+import { upmixer } from "@/api-modules/denon/musicControl";
 import { DENON_SOUND_MODES } from "@/constants/denon";
 import { KEYSTROKE } from "@/constants/remotes";
 
@@ -11,11 +11,6 @@ const setZonePowerState = promisify(denon.setZonePowerState).bind(denon);
 const getMuteState = promisify(denon.getMuteState).bind(denon);
 const setMuteState = promisify(denon.setMuteState).bind(denon);
 const cmd = promisify(denon.cmd).bind(denon);
-
-declare global {
-  var _denonUpmixer: DenonUpmixer | undefined;
-}
-const upmixer = global._denonUpmixer ??= new DenonUpmixer(cmd);
 
 export default async function handleCommand(
   req: NextApiRequest,

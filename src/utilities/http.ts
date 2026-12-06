@@ -52,12 +52,13 @@ export interface FetchResult<T> {
   msg?: string;
 }
 
-async function postJson(path: string, body: unknown): Promise<ApiResponse> {
+async function postJson(path: string, body: unknown, keepalive = false): Promise<ApiResponse> {
   try {
     const response = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body ?? {}),
+      keepalive,
     });
 
     const data = (await response.json().catch(() => null)) as ApiResponse | null;
@@ -73,6 +74,10 @@ async function postJson(path: string, body: unknown): Promise<ApiResponse> {
 }
 
 // ########   HTPC Control (Linux)   ########
+
+export function startLinuxPlexampPreset(mode: string) {
+  return postJson("/api/linux/plexamp-preset", { mode }, true);
+}
 
 export async function launchLinuxApp(app: LinuxLaunchAppCommand): Promise<ApiResponse> {
   if (IS_DEMO) return (await getDemoBridge()).launchLinuxApp(app);

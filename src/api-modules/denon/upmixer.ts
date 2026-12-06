@@ -48,6 +48,7 @@ export class DenonUpmixer {
   armForPcm() {
     const generation = ++this.generation;
     // Runs on the HTPC even after Android switches away from the remote.
+    console.info("Denon 5.1 preset: waiting for multichannel PCM on the HTPC input");
     void this.waitForPcm(generation).catch(error => console.error("Denon 5.1 preset:", error));
   }
 
@@ -55,10 +56,18 @@ export class DenonUpmixer {
     const deadline = Date.now() + 120_000;
     while (generation === this.generation && Date.now() < deadline) {
       const input = await this.send("SI?");
-      if (!input?.includes(DENON_INPUTS.PC.value) || generation !== this.generation) return;
+      if (generation !== this.generation) return;
+      if (!input?.includes(DENON_INPUTS.PC.value)) {
+        console.info("Denon 5.1 preset: stopped watching after input readback", input);
+        return;
+      }
       const status = await this.status();
-      if (/^(?:MULTI (?:CH )?IN|M CH IN)\b/.test(denonSoundModeName(status))) {
-        await this.cycle(DENON_SOUND_MODES.DOLBY, generation, status, true);
+      // A Quick Select can briefly report the saved upmixer before playback starts.
+      // Stay armed until a PCM mode actually needs changing.
+      if (resolveDenonSoundMode(status) !== DENON_SOUND_MODES.DOLBY &&
+          /^(?:MULTI (?:CH )?IN|M CH IN)\b/.test(denonSoundModeName(status))) {
+        const result = await this.cycle(DENON_SOUND_MODES.DOLBY, generation, status, true);
+        if (result) console.info("Denon 5.1 preset: confirmed", result);
         return;
       }
       await this.delay(1000);
