@@ -37,23 +37,23 @@ const denon = load("src/constants/denon.ts", {
 function musicFixture(initialStatus: string, settings: Record<string, string> = {}, modeReplies: string[] = []) {
   const calls: string[] = [];
   let status = initialStatus;
-  const utilities = load("src/utilities/denonAudio.ts", {
+  const { createMusicAudioControl } = load("src/utilities/musicAudioControl.ts", {
     "@/constants/denon": denon,
-    "@/utilities/http": {
-      sendDenonCommand: async ({ value }: { value: string }) => {
-        calls.push(value);
-        const [name, setting] = value.split(" ");
-        if (name.startsWith("PS")) settings[name] = setting;
-        if (value === "MSAUTO") status = "MSMULTI CH IN";
-        if (value === "select-neural-x") return { data: ["MSM CH IN+NEURAL:X"] };
-        return {};
-      },
-      sendDenonQuery: async (name: string) => {
-        calls.push(`${name}?`);
-        return { data: name === "MS" ? [modeReplies.shift() ?? status] : [`${name} ${settings[name] ?? "OFF"}`] };
-      },
+  }) as typeof import("../src/utilities/musicAudioControl");
+  const utilities = createMusicAudioControl(
+    async ({ value }: { value: string }) => {
+      calls.push(value);
+      const [name, setting] = value.split(" ");
+      if (name.startsWith("PS")) settings[name] = setting;
+      if (value === "MSAUTO") status = "MSMULTI CH IN";
+      if (value === "select-neural-x") return { data: ["MSM CH IN+NEURAL:X"] };
+      return {};
     },
-  }) as typeof import("../src/utilities/denonAudio");
+    async (name: string) => {
+      calls.push(`${name}?`);
+      return { data: name === "MS" ? [modeReplies.shift() ?? status] : [`${name} ${settings[name] ?? "OFF"}`] };
+    },
+  );
   return { ...utilities, calls };
 }
 
@@ -139,7 +139,7 @@ const { DenonUpmixer } = load("src/api-modules/denon/upmixer.ts", {
 }) as typeof import("../src/api-modules/denon/upmixer");
 
 test("the 5.1 preset waits through idle Dolby and cycles once PCM appears", async () => {
-  const statuses = ["MSDOLBY SURROUND", "MSMULTI CH IN", "MSMULTI CH IN", "MSM CH IN+DSUR"];
+  const statuses = ["MSM CH IN+DS", "MSDOLBY SURROUND", "MSMULTI CH IN", "MSMULTI CH IN", "MSM CH IN+DSUR"];
   const calls: string[] = [];
   const controller = new DenonUpmixer(async cmd => {
     calls.push(cmd);
@@ -179,4 +179,30 @@ test("Pure Direct settling before the second read avoids a second recall", async
   const fixture = musicFixture("MSPURE DIRECT", {}, ["MSMULTI CH IN"]);
   await fixture.applyDenonMusicAudioMode(mode);
   assert.deepEqual(fixture.calls, ["MSQUICK1", "MS?", "MS?"]);
+});
+
+test("Linux Plexamp preset stops the old stream before switching and finishes after launch on the server", async () => {
+  const calls: string[] = [];
+  const { default: handler } = load("src/pages/api/linux/plexamp-preset.ts", {
+    "@/constants/pc": { AUDIO_MODES: { SURROUND51: { linuxValue: "surround51-hdmi" } } },
+    "@/api-modules/denon/musicControl": {
+      upmixer: { cancel: () => calls.push("cancel watcher") },
+      musicControl: {
+        recallDenonAudioMode: async () => calls.push("recall"),
+        finishDenonMusicAudioMode: async () => calls.push("finish"),
+      },
+    },
+    "../lib/command": {
+      runCommand: async (name: string, args: string[]) => { calls.push([name, ...args].join(" ")); },
+    },
+  }) as { default: (req: unknown, res: unknown) => Promise<void> };
+  const res = {
+    status(code: number) { assert.equal(code, 200); return this; },
+    json(body: { ok: boolean }) { assert.equal(body.ok, true); },
+  };
+  await handler({ method: "POST", body: { mode: "SURROUND51" } }, res);
+  assert.deepEqual(calls, [
+    "cancel watcher", "htpc-kill plexamp", "htpc-kill kodi", "htpc-audio surround51-hdmi",
+    "recall", "htpc-launch plexamp", "finish",
+  ]);
 });

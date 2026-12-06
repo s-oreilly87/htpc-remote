@@ -17,6 +17,7 @@ import {
   sendEventToHTPCEventGhost,
   sendRokuLaunchCommand,
   setLinuxAudioMode,
+  startLinuxPlexampPreset,
   setLinuxDisplayMode,
   setTplinkBrightness,
   toggleTplinkSwitch,
@@ -56,6 +57,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function AudioVideoPresets() {
   const { isLinux } = usePlatform();
+  const [presetError, setPresetError] = useState("");
   const { wakeRoku } = useRokuCec();
 
   const [selectedAudioMode, setSelectedAudioMode] = useState<AudioMode>(
@@ -236,6 +238,24 @@ function AudioVideoPresets() {
   };
 
   const handleAudioAppMode = async (app: "plexamp" | "qobuz", audioMode: AudioMode) => {
+    setPresetError("");
+    if (app === "plexamp" && isLinux && process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
+      if (presetInProgress) {
+        setPresetError("Another preset is still running.");
+        return;
+      }
+      presetInProgress = true;
+      try {
+        const result = startLinuxPlexampPreset(audioMode.key);
+        if (/Android/i.test(navigator.userAgent)) openPlexampAndroidApp();
+        const response = await result;
+        if (response.ok) setSelectedAudioMode(audioMode);
+        else setPresetError(response.error ?? "Plexamp preset failed.");
+      } finally {
+        presetInProgress = false;
+      }
+      return;
+    }
     const presetCommand = app === "plexamp" ? "presetPlexamp" : "presetQobuz";
     const preset = presetToEffectsMap[presetCommand];
 
@@ -302,6 +322,7 @@ function AudioVideoPresets() {
           onSelect={(mode) => handleAudioAppMode("qobuz", mode)}
         />
       </div>
+      {presetError && <p role="alert">{presetError}</p>}
       <CustomModesCollapse
         selectedAudioMode={selectedAudioMode}
         setSelectedAudioMode={setSelectedAudioMode}
