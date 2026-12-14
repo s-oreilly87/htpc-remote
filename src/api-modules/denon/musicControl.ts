@@ -1,7 +1,7 @@
 import { promisify } from "util";
 import denon from "./denon-telnet";
 import { DenonUpmixer } from "./upmixer";
-import { DENON_SOUND_MODES } from "@/constants/denon";
+import { DENON_INPUTS, DENON_SOUND_MODES } from "@/constants/denon";
 import { createMusicAudioControl } from "@/utilities/musicAudioControl";
 
 const cmd = promisify(denon.cmd).bind(denon);
@@ -16,6 +16,28 @@ async function sendLine(command: string) {
   } catch (error) {
     console.error("Denon preset command failed:", command, error);
     return { error };
+  }
+}
+
+export async function prepareDenonForPlexamp(): Promise<void> {
+  // A stale connection or silent setter can time out. Verify state on
+  // the next connection before touching the current playback session.
+  const read = async (query: string) => (await sendLine(query)).data?.at(-1);
+  if (await read("ZM?") !== "ZMON") {
+    await sendLine("ZMON");
+    // Allow the receiver to initialize before sending input or mode commands.
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (await read("ZM?") !== "ZMON") {
+      throw new Error("Could not confirm Denon main zone power on");
+    }
+  }
+
+  const input = DENON_INPUTS.PC.value;
+  if (await read("SI?") !== input) {
+    await sendLine(input);
+    if (await read("SI?") !== input) {
+      throw new Error("Could not confirm Denon HTPC input");
+    }
   }
 }
 

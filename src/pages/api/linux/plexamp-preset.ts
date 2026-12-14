@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import type { ApiResponse } from "@/types/api";
 import { AUDIO_MODES } from "@/constants/pc";
-import { musicControl, upmixer } from "@/api-modules/denon/musicControl";
+import { musicControl, prepareDenonForPlexamp, upmixer } from "@/api-modules/denon/musicControl";
 import { runCommand } from "../lib/command";
 
 const supported = ["PURE", "STEREO", "DOLBY_UPMIX", "SURROUND51"];
@@ -20,6 +20,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
   try {
     const mode = AUDIO_MODES[key];
     upmixer.cancel();
+    await prepareDenonForPlexamp();
     // Plexamp will be relaunched for the new sink. Close it before PipeWire
     // tries to park its Wine stream, which can reject move-sink-input.
     await runCommand("htpc-kill", ["plexamp"]);

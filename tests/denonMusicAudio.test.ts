@@ -17,6 +17,7 @@ function load(path: string, mocks: Record<string, unknown>) {
   }).outputText;
   const moduleRecord = { exports: {} };
   vm.runInNewContext(`(function(require,module,exports){${source}\n})`, {
+    global: {},
     console,
     process,
     setTimeout,
@@ -186,6 +187,7 @@ test("Linux Plexamp preset stops the old stream before switching and finishes af
   const { default: handler } = load("src/pages/api/linux/plexamp-preset.ts", {
     "@/constants/pc": { AUDIO_MODES: { SURROUND51: { linuxValue: "surround51-hdmi" } } },
     "@/api-modules/denon/musicControl": {
+      prepareDenonForPlexamp: async () => { calls.push("prepare AVR"); },
       upmixer: { cancel: () => calls.push("cancel watcher") },
       musicControl: {
         recallDenonAudioMode: async () => calls.push("recall"),
@@ -202,7 +204,41 @@ test("Linux Plexamp preset stops the old stream before switching and finishes af
   };
   await handler({ method: "POST", body: { mode: "SURROUND51" } }, res);
   assert.deepEqual(calls, [
-    "cancel watcher", "htpc-kill plexamp", "htpc-kill kodi", "htpc-audio surround51-hdmi",
+    "cancel watcher", "prepare AVR", "htpc-kill plexamp", "htpc-kill kodi", "htpc-audio surround51-hdmi",
     "recall", "htpc-launch plexamp", "finish",
   ]);
+});
+
+function receiverFixture(replies: string[]) {
+  const calls: string[] = [];
+  const { prepareDenonForPlexamp } = load("src/api-modules/denon/musicControl.ts", {
+    "./denon-telnet": {
+      cmd(command: string, callback: (error: null, lines: string[]) => void) {
+        calls.push(command);
+        callback(null, [replies.shift() ?? ""]);
+      },
+    },
+    "./upmixer": { DenonUpmixer: class {} },
+    "@/constants/denon": denon,
+    "@/utilities/musicAudioControl": { createMusicAudioControl: () => ({}) },
+  }) as typeof import("../src/api-modules/denon/musicControl");
+  return { calls, prepareDenonForPlexamp };
+}
+
+test("Plexamp wakes the main zone and verifies the HTPC input before playback", async () => {
+  const avr = receiverFixture(["ZMOFF", "ZMON", "ZMON", "SITV", "SIGAME", "SIGAME"]);
+  await avr.prepareDenonForPlexamp();
+  assert.deepEqual(avr.calls, ["ZM?", "ZMON", "ZM?", "SI?", "SIGAME", "SI?"]);
+});
+
+test("Plexamp leaves an already active HTPC input alone", async () => {
+  const avr = receiverFixture(["ZMON", "SIGAME"]);
+  await avr.prepareDenonForPlexamp();
+  assert.deepEqual(avr.calls, ["ZM?", "SI?"]);
+});
+
+test("Plexamp rejects a wake that the Denon does not confirm", async () => {
+  const avr = receiverFixture(["ZMOFF", "ZMON", "ZMOFF"]);
+  await assert.rejects(avr.prepareDenonForPlexamp(), /main zone power/);
+  assert.deepEqual(avr.calls, ["ZM?", "ZMON", "ZM?"]);
 });
